@@ -412,6 +412,20 @@ public final class Simulation {
         public void setFaction(Ball b, Faction f) {
             recolor(b, f);
         }
+
+        @Override
+        public void reportHit(Ball attacker, Ball target, int dealt) {
+            for (SimulationListener l : listeners) {
+                l.onHit(attacker, target, dealt);
+            }
+        }
+
+        @Override
+        public void reportWallHit(Ball attacker, int tx, int ty, int dealt, boolean destroyed) {
+            for (SimulationListener l : listeners) {
+                l.onWallHit(attacker, tx, ty, dealt, destroyed);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ collisions

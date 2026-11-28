@@ -162,3 +162,9 @@ dependencies {
 
     implementation "io.github.spair:imgui-java-app:${imguiVersion}"
 }
+
+// rend la musique d'une partie simulée dans un WAV : ./gradlew musicDemo --args="sortie.wav 180"
+tasks.register('musicDemo', JavaExec) {
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'audio.MusicDemo'
+}

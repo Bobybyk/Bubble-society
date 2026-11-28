@@ -16,6 +16,9 @@ import application.debug.DebugLogger;
 import application.debug.DebugType;
 import application.system.NewEngine;
 import assets.Assets;
+import audio.MusicEngine;
+import audio.MusicEvents;
+import audio.MusicPlayer;
 import gui.Gui;
 import imgui.app.Configuration;
 import java.nio.DoubleBuffer;
@@ -45,6 +48,8 @@ public class NewWindow extends imgui.app.Window {
     private Shader shader;
     private Simulation simulation;
     private NewEngine engine;
+    /** musique générative, ou null si elle est coupée */
+    private MusicPlayer music;
     private GLFWVidMode vid;
     private Gui gui;
 
@@ -80,6 +85,16 @@ public class NewWindow extends imgui.app.Window {
         GLFW.glfwSwapInterval(1 / 60);
 
         engine = new NewEngine(world, camera, vid, this, simulation);
+
+        // musique générative, coupée avec -Dsociety.music=false
+        if (!"false".equals(System.getProperty("society.music"))) {
+            MusicEvents events = new MusicEvents();
+            simulation.addListener(events);
+            engine.setMusic(events);
+            MusicEngine musicEngine = new MusicEngine(events);
+            musicEngine.setVolume(Float.parseFloat(System.getProperty("society.volume", "0.8")));
+            music = new MusicPlayer(musicEngine);
+        }
 
         this.launch();
     }
@@ -164,8 +179,14 @@ public class NewWindow extends imgui.app.Window {
     public void launch() {
 
         engine.start();
+        if (music != null) {
+            music.start();
+        }
 
         this.run();
+        if (music != null) {
+            music.shutdown();
+        }
         this.dispose();
         Assets.deleteAsset();
     }
