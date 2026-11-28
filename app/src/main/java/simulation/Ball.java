@@ -12,6 +12,7 @@
  */
 package simulation;
 
+import simulation.behavior.Mind;
 import simulation.zone.BallColor;
 import simulation.zone.Zone;
 import simulation.zone.ZoneOccupant;
@@ -47,6 +48,8 @@ public final class Ball implements ZoneOccupant {
     double vy;
     int wanderTicksLeft;
     private boolean moved;
+    /** état de la machine à états des comportements */
+    private final Mind mind = new Mind();
 
     Ball(int id, Faction faction, int hp, int will, double radius, double x, double y) {
         this.id = id;
@@ -121,6 +124,10 @@ public final class Ball implements ZoneOccupant {
         switch (faction) {
             case RED:
                 return BallColor.RED;
+            case GREEN:
+                return BallColor.GREEN;
+            case YELLOW:
+                return BallColor.YELLOW;
             case BLUE:
             default:
                 return BallColor.BLUE;
@@ -133,6 +140,11 @@ public final class Ball implements ZoneOccupant {
         if (amount > 0 && hp < MAX_HP) {
             hp = Math.min(MAX_HP, hp + amount);
         }
+    }
+
+    /** État des comportements (voir le paquet simulation.behavior). */
+    public Mind getMind() {
+        return mind;
     }
 
     public boolean isConverting() {
@@ -158,6 +170,13 @@ public final class Ball implements ZoneOccupant {
         if (hp > 0) {
             hp--;
         }
+    }
+
+    /** @return les PV réellement retirés */
+    int hurt(int amount) {
+        int dealt = Math.max(0, Math.min(hp, amount));
+        hp -= dealt;
+        return dealt;
     }
 
     void kill() {

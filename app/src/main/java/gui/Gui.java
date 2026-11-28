@@ -45,7 +45,8 @@ public class Gui {
         INSPECT("Inspecter", "Clic gauche : infos sur la tuile"),
         WALL("Mur", "Clic gauche (maintenu) : poser des murs"),
         ZONE("Zone", "Glisser : tracer le contour d'une zone"),
-        ERASE("Démolir", "Clic gauche (maintenu) : retirer des murs");
+        ERASE("Démolir", "Clic gauche (maintenu) : retirer des murs"),
+        YELLOW("Jaune", "Clic gauche dans une zone : y rattacher une boule jaune");
 
         public final String label;
         public final String hint;
@@ -132,8 +133,15 @@ public class Gui {
                     "Boules : "
                             + simulation.countAlive(Faction.BLUE)
                             + " bleues, "
+                            + simulation.countAlive(Faction.GREEN)
+                            + " vertes, "
                             + simulation.countAlive(Faction.RED)
-                            + " rouges");
+                            + " rouges, "
+                            + simulation.countAlive(Faction.YELLOW)
+                            + " jaunes");
+            if (simulation.getOutcome() != null) {
+                ImGui.textColored(1f, 0.3f, 0.3f, 1f, "Partie perdue : plus aucune boule bleue.");
+            }
             ImGui.text("Zones : " + simulation.getZoneManager().zones().size());
 
             ImGui.separator();
@@ -210,6 +218,11 @@ public class Gui {
                     simulation.getEconomy().sellWall(tile[0], tile[1]);
                 }
                 break;
+            case YELLOW:
+                if (ImGui.isMouseClicked(ImGuiMouseButton.Left) && inside) {
+                    placeYellow(tile[0], tile[1]);
+                }
+                break;
             case ZONE:
                 if (ImGui.isMouseClicked(ImGuiMouseButton.Left) && inside) {
                     dragStart = tile;
@@ -246,6 +259,21 @@ public class Gui {
             }
         } else if (!eco.canAfford(Economy.WALL_COST)) {
             lastMessage = "Pas assez de points pour un mur.";
+        }
+    }
+
+    /** HYPOTHÈSE : PV d'une boule jaune posée par le joueur. */
+    private static final int YELLOW_HP = 60;
+
+    private void placeYellow(int x, int y) {
+        Zone z = simulation.getZoneManager().zoneAt(x, y);
+        if (z == null) {
+            lastMessage = "Cliquez à l'intérieur d'une zone pour y rattacher une jaune.";
+        } else if (simulation.getEconomy().spend(Economy.YELLOW_COST)) {
+            simulation.spawnYellow(z, YELLOW_HP);
+            lastMessage = String.format("Boule jaune posée (%.0f points).", Economy.YELLOW_COST);
+        } else {
+            lastMessage = String.format("Pas assez de points (il en faut %.0f).", Economy.YELLOW_COST);
         }
     }
 

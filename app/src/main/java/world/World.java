@@ -167,6 +167,13 @@ public class World implements SimulationListener {
                 ball.getFaction() == Faction.RED
                         ? new InsurgentDisplay(transform)
                         : new FollowerDisplay(transform);
+        // HYPOTHÈSE : pas encore de textures vertes et jaunes, on teinte celle des bleues
+        if (ball.getFaction() == Faction.GREEN) {
+            entity.setTint(0.3f, 1f, 0.35f, 1f);
+        } else if (ball.getFaction() == Faction.YELLOW) {
+            entity.setTint(1f, 0.9f, 0.2f, 1f);
+            transform.scale.mul(1.5f); // 1,5 fois plus grandes
+        }
         return entity;
     }
 

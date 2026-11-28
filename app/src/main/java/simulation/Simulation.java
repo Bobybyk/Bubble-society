@@ -16,6 +16,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import simulation.behavior.Actions;
+import simulation.behavior.BehaviorConfig;
+import simulation.behavior.Behaviors;
+import simulation.behavior.GameOutcome;
 import simulation.economy.Economy;
 import simulation.zone.WallGrid;
 import simulation.zone.Zone;
@@ -61,6 +65,8 @@ public final class Simulation {
     private final WallGrid walls = new WallGrid();
     private final ZoneManager zoneManager = new ZoneManager(walls);
     private final Economy economy = new Economy(zoneManager);
+    private final Behaviors behaviors = new Behaviors(new Control());
+    private GameOutcome outcome;
 
     private long tick = 0;
     private double accumulator = 0;
@@ -111,10 +117,16 @@ public final class Simulation {
         tick++;
 
         boolean wanderNow = wandering;
-        for (Ball b : balls) {
-            if (wanderNow) {
-                wander(b);
-            } else {
+        if (wanderNow) {
+            // les comportements peuvent tuer ou recolorer : on parcourt une copie
+            for (Ball b : new ArrayList<>(balls)) {
+                if (b.isAlive()) {
+                    behaviors.think(b);
+                }
+            }
+            killExhausted();
+        } else {
+            for (Ball b : balls) {
                 b.moveTo(b.x, b.y);
             }
         }
@@ -127,6 +139,10 @@ public final class Simulation {
 
         if (tick % HP_DECAY_PERIOD == 0) {
             decayHp();
+            behaviors.perSecond();
+            if (outcome == null) {
+                outcome = behaviors.checkEnd(tick);
+            }
         }
         if (autoSpawn && tick % SPAWN_PERIOD == 0) {
             multiSpawn();
@@ -157,9 +173,12 @@ public final class Simulation {
         return spawnRandom(faction, spawnX, spawnY);
     }
 
-    /** Fait apparaître 1 à 5 boules bleues au point d'apparition. */
+    /**
+     * Fait apparaître 1 à 5 boules bleues au point d'apparition, sans dépasser le plafond de
+     * population ({@link BehaviorConfig#POPULATION_CAP}).
+     */
     public int multiSpawn() {
-        int n = rng.nextInt(5) + 1;
+        int n = Math.min(rng.nextInt(5) + 1, BehaviorConfig.POPULATION_CAP - balls.size());
         for (int i = 0; i < n; i++) {
             spawnRandom(Faction.BLUE);
         }
@@ -231,18 +250,18 @@ public final class Simulation {
             }
             if (b.tickConversion()) {
                 Faction from = b.getFaction();
-                b.convertTo(from.opposite());
-                for (SimulationListener l : listeners) {
-                    l.onConverted(b, from);
-                }
+                Faction to = from == Faction.BLUE ? behaviors.blueConversionTarget() : from.opposite();
+                recolor(b, to);
             }
         }
     }
 
     private void decayHp() {
         List<Ball> died = new ArrayList<>();
+        // les jaunes perdent deux fois moins de PV hors zone : une seconde sur deux
+        boolean yellowsDecay = (tick / HP_DECAY_PERIOD) % 2 == 0;
         for (Ball b : balls) {
-            if (!b.isInZone()) {
+            if (!b.isInZone() && (b.getFaction() != Faction.YELLOW || yellowsDecay)) {
                 b.decreaseHp();
             }
             if (b.getHp() < 1) {
@@ -271,10 +290,119 @@ public final class Simulation {
         if (!b.isAlive()) {
             return;
         }
+        recolor(b, b.getFaction().opposite());
+    }
+
+    private void recolor(Ball b, Faction to) {
         Faction from = b.getFaction();
-        b.convertTo(from.opposite());
+        if (from == to) {
+            return;
+        }
+        b.convertTo(to);
+        behaviors.onRecolored(b);
         for (SimulationListener l : listeners) {
             l.onConverted(b, from);
+        }
+    }
+
+    /** Retire les boules tombées à 0 PV pendant les combats. */
+    private void killExhausted() {
+        List<Ball> died = new ArrayList<>();
+        for (Ball b : balls) {
+            if (b.getHp() < 1) {
+                died.add(b);
+            }
+        }
+        for (Ball b : died) {
+            kill(b);
+        }
+    }
+
+    /**
+     * Pose une boule jaune rattachée à une zone (de préférence une zone jaune, où elle se soigne).
+     * Ne débite pas de points : l'achat reste à brancher sur l'économie.
+     */
+    public Ball spawnYellow(Zone home, int hp) {
+        double x = home.centerX() * 2;
+        double y = -home.centerY() * 2;
+        Ball b = spawn(Faction.YELLOW, x, y, hp, 0, 1);
+        behaviors.setHome(b, home);
+        return b;
+    }
+
+    /** Fin de partie, ou null tant qu'elle continue. */
+    public GameOutcome getOutcome() {
+        return outcome;
+    }
+
+    /** Ce que les comportements ont le droit de faire. */
+    private final class Control implements Actions {
+        @Override
+        public Random rng() {
+            return rng;
+        }
+
+        @Override
+        public List<Ball> balls() {
+            return ballsView;
+        }
+
+        @Override
+        public ZoneManager zones() {
+            return zoneManager;
+        }
+
+        @Override
+        public WallGrid walls() {
+            return walls;
+        }
+
+        @Override
+        public double points() {
+            return economy.points();
+        }
+
+        @Override
+        public boolean isSolid(int tx, int ty) {
+            return Simulation.this.isSolid(tx, ty);
+        }
+
+        @Override
+        public void wander(Ball b) {
+            Simulation.this.wander(b);
+        }
+
+        @Override
+        public void moveToward(Ball b, double tx, double ty, double speed) {
+            double dx = tx - b.x;
+            double dy = ty - b.y;
+            double d = Math.hypot(dx, dy);
+            if (d < 1e-9) {
+                b.moveTo(b.x, b.y);
+                return;
+            }
+            double step = Math.min(d, speed * TICK);
+            b.moveTo(b.x + dx / d * step, b.y + dy / d * step);
+        }
+
+        @Override
+        public void place(Ball b, double x, double y) {
+            b.moveTo(x, y);
+        }
+
+        @Override
+        public int hurt(Ball b, int amount) {
+            return b.hurt(amount);
+        }
+
+        @Override
+        public void heal(Ball b, int amount) {
+            b.heal(amount);
+        }
+
+        @Override
+        public void setFaction(Ball b, Faction f) {
+            recolor(b, f);
         }
     }
 

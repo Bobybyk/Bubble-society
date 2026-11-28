@@ -12,13 +12,26 @@
  */
 package simulation;
 
-/** Couleur d'une boule. Bleu = follower, rouge = insurgent. */
+/** Couleur d'une boule. Bleu = follower, rouge = insurgent, vert = malade, jaune = défenseur. */
 public enum Faction {
     BLUE,
-    RED;
+    RED,
+    GREEN,
+    YELLOW;
 
-    /** La faction vers laquelle une boule de cette faction se convertit. */
+    /**
+     * La faction vers laquelle la commande de conversion forcée fait passer une boule : bleu et
+     * rouge s'échangent, une verte guérit, une jaune ne change pas.
+     */
     public Faction opposite() {
-        return this == BLUE ? RED : BLUE;
+        switch (this) {
+            case BLUE:
+                return RED;
+            case RED:
+            case GREEN:
+                return BLUE;
+            default:
+                return YELLOW;
+        }
     }
 }

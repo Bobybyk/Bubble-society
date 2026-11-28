@@ -124,7 +124,7 @@ class SimulationTest {
     // ------------------------------------------------------------------ conversion
 
     @Test
-    void lowHpBlueConvertsToRedKeepingTheSameBall() {
+    void lowHpBlueConvertsToGreenOrRedKeepingTheSameBall() {
         Ball b = sim.spawn(Faction.BLUE, 10, -10, 10, 20, 1);
         sim.step();
         assertTrue(b.isConverting());
@@ -132,9 +132,9 @@ class SimulationTest {
 
         steps(Simulation.CONVERSION_TICKS);
         assertFalse(b.isConverting());
-        assertEquals(Faction.RED, b.getFaction());
+        assertTrue(b.getFaction() == Faction.RED || b.getFaction() == Faction.GREEN);
         assertSame(b, sim.getBalls().get(0));
-        assertTrue(events.contains("convert " + b.getId() + " BLUE->RED"));
+        assertTrue(events.contains("convert " + b.getId() + " BLUE->" + b.getFaction()));
     }
 
     @Test
@@ -201,7 +201,8 @@ class SimulationTest {
 
     @Test
     void multiSpawnCreatesOneToFiveBlueBallsAtSpawnPoint() {
-        for (int i = 0; i < 50; i++) {
+        // 25 x 5 au plus : on reste sous le plafond de population
+        for (int i = 0; i < 25; i++) {
             int before = sim.getBalls().size();
             int n = sim.multiSpawn();
             assertTrue(n >= 1 && n <= 5);
