@@ -21,11 +21,19 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import io.Timer;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Random;
 import org.lwjgl.glfw.GLFW;
 import render.Animation;
+import render.BallFx;
 import render.Camera;
 import render.Shader;
 import simulation.Ball;
+import simulation.Faction;
+import simulation.Simulation;
 import world.World;
 
 public abstract class Entity {
@@ -243,15 +251,142 @@ public abstract class Entity {
         }
     }
 
+    // ------------------------------------------------------------------ état visuel
+
+    /** durée de l'apparition (la boule gonfle avec un léger rebond) */
+    private static final double POP_DURATION = 0.35;
+    /** durée d'un éclair de couleur */
+    private static final double FLASH_DURATION = 0.25;
+    /** durée d'une onde */
+    private static final double WAVE_DURATION = 0.6;
+    /** un cadavre reste visible ce temps-là, puis s'efface en FADE_DURATION */
+    private static final double CORPSE_DURATION = 2.5;
+    private static final double FADE_DURATION = 1.5;
+    /** durée d'une conversion, en secondes (voir Simulation.CONVERSION_TICKS) */
+    private static final double CONVERSION_DURATION =
+            (double) Simulation.CONVERSION_TICKS / Simulation.TICKS_PER_SECOND;
+    /** étirement maximal d'une boule en mouvement */
+    private static final float MAX_STRETCH = 0.1f;
+
+    private static final Random RANDOM = new Random();
+    private static final Vector4f NO_TINT = new Vector4f(0, 0, 0, 0);
+
+    private final Vector4f tint = new Vector4f(NO_TINT);
+    /** décalage de phase, pour que les boules ne respirent pas toutes en même temps */
+    private final float phase = RANDOM.nextFloat() * 6.28f;
+    private final double birthTime = Timer.getTime();
+    private boolean popIn = true;
+
+    private Faction faction = Faction.BLUE;
+    private float hpRatio = 1f;
+    private int lastHp = -1;
+    /** moment du dernier coup reçu, pour montrer les PV un instant */
+    private double hpChange = -10;
+    private double lastHeal = -10;
+    private boolean alive = true;
+    private double deathTime = -1;
+    private double conversionStart = -1;
+
+    // vitesse lissée, calculée d'une synchro à l'autre
+    private double lastSync = -1;
+    private float lastX;
+    private float lastY;
+    private float vx;
+    private float vy;
+
+    private final Vector4f flashColor = new Vector4f();
+    private double flashStart = -1;
+    private float flashStrength;
+
+    /** ondes en cours : {début, r, g, b, taille} */
+    private final List<float[]> waves = new ArrayList<>();
+
+    // valeurs calculées à chaque image par prepareFrame
+    private double now;
+    private float opacity = 1f;
+    private float brightness = 1f;
+    private final Matrix4f body = new Matrix4f();
+    private final Vector4f fxColor = new Vector4f();
+    private final Vector4f flashUniform = new Vector4f();
+    private final Vector4f lookUniform = new Vector4f();
+
+    /** Teinte la texture (boules vertes et jaunes, qui réutilisent la texture des bleues). */
+    public void setTint(float r, float g, float b, float strength) {
+        tint.set(r, g, b, strength);
+    }
+
     /**
-     * Recopie l'état d'une boule de la simulation : position et animation. C'est le seul point où la
-     * vue lit la simulation.
+     * Cette vue remplace celle d'une boule qui vient de changer de couleur : pas d'apparition, mais une
+     * onde et un éclair de sa nouvelle couleur.
+     */
+    public void markConverted(Faction to) {
+        popIn = false;
+        float[] c = factionColor(to);
+        addWave(c[0], c[1], c[2], 3.2f);
+        flash(c[0], c[1], c[2], 0.9f);
+    }
+
+    /** @return true quand le cadavre s'est complètement effacé et que la vue peut être oubliée */
+    public boolean isGone() {
+        return deathTime >= 0 && Timer.getTime() - deathTime > CORPSE_DURATION + FADE_DURATION;
+    }
+
+    /**
+     * Recopie l'état d'une boule de la simulation : position, animation, PV et événements visuels
+     * (coup reçu, soin, mort, conversion). C'est le seul point où la vue lit la simulation.
      *
      * @param ball la boule représentée par cette entité
      */
     public void syncWith(Ball ball) {
-        transform.pos.set((float) ball.getX(), (float) ball.getY(), 0);
+        double t = Timer.getTime();
+        float x = (float) ball.getX();
+        float y = (float) ball.getY();
+        if (lastSync < 0) {
+            if (popIn) {
+                float[] c = factionColor(ball.getFaction());
+                addWave(c[0], c[1], c[2], 2.4f);
+                flash(1f, 1f, 1f, 0.7f);
+            }
+        } else {
+            float dt = (float) (t - lastSync);
+            if (dt > 0) {
+                float k = Math.min(1f, dt * 10f);
+                vx += ((x - lastX) / dt - vx) * k;
+                vy += ((y - lastY) / dt - vy) * k;
+            }
+        }
+        lastSync = t;
+        lastX = x;
+        lastY = y;
+
+        transform.pos.set(x, y, 0);
         boudingBoxes.getCenter().set(transform.pos.x, transform.pos.y);
+
+        faction = ball.getFaction();
+        int hp = ball.getHp();
+        if (lastHp >= 0 && ball.isAlive()) {
+            if (hp <= lastHp - 3) {
+                flash(1f, 1f, 1f, 0.85f); // coup reçu
+                hpChange = t;
+            } else if (hp >= lastHp + 2 && t - lastHeal > 1.5) {
+                flash(0.5f, 1f, 0.6f, 0.4f); // soin, au plus toutes les 1,5 s
+                lastHeal = t;
+            }
+        }
+        lastHp = hp;
+        hpRatio = Math.max(0f, Math.min(1f, hp / (float) Ball.MAX_HP));
+
+        if (alive && !ball.isAlive()) {
+            alive = false;
+            deathTime = t;
+            addWave(0.25f, 0.25f, 0.3f, 2.6f);
+        }
+        if (ball.isConverting() && conversionStart < 0) {
+            conversionStart = t;
+        } else if (!ball.isConverting()) {
+            conversionStart = -1;
+        }
+
         if (!ball.isAlive()) {
             deathUpdate();
         } else if (ball.isConverting()) {
@@ -272,31 +407,178 @@ public abstract class Entity {
     }
 
     /**
+     * Calcule la forme de la boule pour cette image : respiration, rebond d'apparition, étirement dans
+     * le sens du mouvement, tremblement de conversion, effacement du cadavre. À appeler une fois par
+     * image, avant les autres méthodes de rendu.
+     */
+    public void prepareFrame(Camera camera, World world) {
+        now = Timer.getTime();
+        float t = (float) now;
+
+        float size = 1f;
+        if (alive) {
+            boolean sick = faction == Faction.GREEN;
+            size += (sick ? 0.06f : 0.025f) * (float) Math.sin(t * (sick ? 4.5f : 2.2f) + phase);
+        }
+        if (popIn) {
+            size *= easeOutBack((float) Math.min(1.0, (now - birthTime) / POP_DURATION));
+        }
+
+        float jx = 0;
+        float jy = 0;
+        brightness = 1f;
+        if (conversionStart >= 0 && alive) {
+            float p = (float) Math.min(1.0, (now - conversionStart) / CONVERSION_DURATION);
+            jx = (RANDOM.nextFloat() - 0.5f) * 0.25f * p;
+            jy = (RANDOM.nextFloat() - 0.5f) * 0.25f * p;
+            brightness = 1f - 0.3f * p;
+        }
+
+        opacity = 1f;
+        if (deathTime >= 0) {
+            double fade = (now - deathTime - CORPSE_DURATION) / FADE_DURATION;
+            opacity = (float) Math.max(0.001, 1.0 - Math.max(0.0, fade));
+        }
+
+        float speed = (float) Math.sqrt(vx * vx + vy * vy);
+        float stretch = alive ? Math.min(MAX_STRETCH, speed * 0.02f) : 0f;
+        float angle = speed > 0.01f ? (float) Math.atan2(vy, vx) : 0f;
+
+        camera.getProjection().mul(world.getWorldMatrix4f(), body);
+        body.translate(transform.pos.x + jx, transform.pos.y + jy, 0)
+                .rotateZ(angle)
+                .scale(transform.scale.x * size * (1 + stretch), transform.scale.y * size * (1 - stretch), 1)
+                .rotateZ(-angle);
+    }
+
+    /** Ombre portée, à dessiner sous toutes les boules. */
+    public void renderShadow(BallFx fx, Camera camera, World world) {
+        Matrix4f m = camera.getProjection().mul(world.getWorldMatrix4f());
+        float s = transform.scale.x;
+        m.translate(transform.pos.x + 0.22f * s, transform.pos.y - 0.32f * s, 0)
+                .scale(1.05f * s, 0.85f * s, 1);
+        fx.draw(BallFx.SHADOW, m, fxColor.set(0.05f, 0.05f, 0.12f, 0.4f * opacity), 0, (float) now);
+    }
+
+    /** Effets au-dessus des boules : halo des vertes, bouclier des jaunes, PV, ondes. */
+    public void renderOverlay(BallFx fx, Camera camera, World world) {
+        float t = (float) now;
+        Matrix4f base = camera.getProjection().mul(world.getWorldMatrix4f());
+        base.translate(transform.pos.x, transform.pos.y, 0);
+        float s = transform.scale.x;
+        Matrix4f m = new Matrix4f();
+
+        if (alive && faction == Faction.GREEN) {
+            base.scale(1.7f * s, m);
+            fx.draw(BallFx.SICK_AURA, m, fxColor.set(0.45f, 0.95f, 0.3f, 0.55f), phase, t + phase);
+        }
+        if (alive && faction == Faction.YELLOW) {
+            base.scale(1.35f * s, m);
+            fx.draw(BallFx.SHIELD, m, fxColor.set(1f, 0.85f, 0.25f, 0.95f), 0, t);
+        }
+        // les PV ne s'affichent que quand ils comptent : sous 30 %, ou juste après un coup
+        if (alive && (hpRatio < 0.3f || now - hpChange < 1.2)) {
+            base.scale(1.28f * s, m);
+            fx.draw(BallFx.HP_RING, m, hpColor(hpRatio), hpRatio, t);
+        }
+        for (Iterator<float[]> it = waves.iterator(); it.hasNext(); ) {
+            float[] w = it.next();
+            float r = (float) ((now - w[0]) / WAVE_DURATION);
+            if (r >= 1f) {
+                it.remove();
+                continue;
+            }
+            base.scale(w[4] * s, m);
+            fx.draw(BallFx.WAVE, m, fxColor.set(w[1], w[2], w[3], 0.85f), easeOut(r), t);
+        }
+    }
+
+    /**
      * permet de rendre graphiquement l'entité
      *
      * @param shader shader to use
      * @param camera camera to use
      * @param world world to use
      */
-    private static final Vector4f NO_TINT = new Vector4f(0, 0, 0, 0);
-    private final Vector4f tint = new Vector4f(NO_TINT);
-
-    /** Teinte la texture (boules vertes et jaunes, qui réutilisent la texture des bleues). */
-    public void setTint(float r, float g, float b, float strength) {
-        tint.set(r, g, b, strength);
-    }
-
     public void render(Shader shader, Camera camera, World world) {
-        Matrix4f target = camera.getProjection();
-        target.mul(world.getWorldMatrix4f());
         shader.bind();
         shader.setUniform("sampler", 0);
-        shader.setUniform("projection", transform.getProjection(target));
+        shader.setUniform("projection", body);
         animations[useAnimation].bind(0);
         shader.setUniform("tint", tint);
+
+        float f = 0f;
+        if (flashStart >= 0) {
+            f = (float) (1.0 - (now - flashStart) / FLASH_DURATION);
+            if (f <= 0) {
+                flashStart = -1;
+                f = 0;
+            }
+        }
+        if (conversionStart >= 0 && alive) {
+            // la boule s'assombrit en clignotant pendant la conversion
+            float p = (float) Math.min(1.0, (now - conversionStart) / CONVERSION_DURATION);
+            float c = p * (0.35f + 0.25f * (float) Math.sin(now * 18));
+            if (c > f * flashStrength) {
+                shader.setUniform("flash", flashUniform.set(0.35f, 0.1f, 0.4f, c));
+            } else {
+                shader.setUniform("flash", flashUniform.set(flashColor.x, flashColor.y, flashColor.z, f * flashStrength));
+            }
+        } else {
+            shader.setUniform("flash", flashUniform.set(flashColor.x, flashColor.y, flashColor.z, f * flashStrength));
+        }
+        shader.setUniform("look", lookUniform.set(opacity, brightness, 0, 0));
         Assets.getModel().render();
-        // le shader est partagé avec les tuiles : on remet la teinte à zéro
+        // le shader est partagé avec les tuiles : on remet les effets à zéro
         shader.setUniform("tint", NO_TINT);
+        shader.setUniform("flash", NO_TINT);
+        shader.setUniform("look", NO_TINT);
+    }
+
+    private void flash(float r, float g, float b, float strength) {
+        flashColor.set(r, g, b, 1);
+        flashStrength = strength;
+        flashStart = Timer.getTime();
+    }
+
+    private void addWave(float r, float g, float b, float size) {
+        waves.add(new float[] {(float) Timer.getTime(), r, g, b, size});
+    }
+
+    private Vector4f hpColor(float ratio) {
+        // vert au-dessus de 60 %, jaune vers 35 %, rouge en dessous
+        if (ratio > 0.6f) {
+            return fxColor.set(0.35f, 0.9f, 0.45f, 0.9f);
+        }
+        if (ratio > 0.3f) {
+            float k = (ratio - 0.3f) / 0.3f;
+            return fxColor.set(1f - 0.65f * k, 0.75f + 0.15f * k, 0.25f + 0.2f * k, 0.9f);
+        }
+        float blink = 0.7f + 0.3f * (float) Math.sin(now * 10);
+        return fxColor.set(1f, 0.25f, 0.2f, blink);
+    }
+
+    private static float[] factionColor(Faction f) {
+        switch (f) {
+            case RED:
+                return new float[] {1f, 0.2f, 0.25f};
+            case GREEN:
+                return new float[] {0.4f, 1f, 0.35f};
+            case YELLOW:
+                return new float[] {1f, 0.85f, 0.2f};
+            default:
+                return new float[] {0.35f, 0.6f, 1f};
+        }
+    }
+
+    private static float easeOutBack(float x) {
+        float c1 = 1.70158f;
+        float c3 = c1 + 1;
+        return 1 + c3 * (float) Math.pow(x - 1, 3) + c1 * (float) Math.pow(x - 1, 2);
+    }
+
+    private static float easeOut(float x) {
+        return 1 - (1 - x) * (1 - x);
     }
 
     /**
