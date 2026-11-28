@@ -88,20 +88,7 @@ public class NewEngine extends Thread {
                     }
                 }
 
-                // mise à jour de la mosition de la souris (lue une fois par pas)
-                int[] mouse = window.getMousePosition();
-                if (mouse[0] <= 15) {
-                    camera.getPosition().sub(-5, 0, 0);
-                }
-                if (mouse[1] <= 15) {
-                    camera.getPosition().sub(0, 5, 0);
-                }
-                if (mouse[0] >= window.getWidth() - 15 && mouse[0] <= window.getWidth() + 15) {
-                    camera.getPosition().sub(5, 0, 0);
-                }
-                if (mouse[1] >= window.getHeight() - 15 && mouse[1] <= window.getHeight() + 15) {
-                    camera.getPosition().sub(0, -5, 0);
-                }
+                // la caméra se déplace sur le thread de rendu, à chaque image (NewWindow.moveCamera)
                 if (DebugLogger.enabled(DebugType.UIEXT)) {
                     DebugLogger.print(
                             DebugType.UIEXT,
@@ -116,7 +103,6 @@ public class NewEngine extends Thread {
                     FrameStats.add(FrameStats.SIM, simStart);
                     world.correctMapSize(window);
                 }
-                world.correctCamera(camera, window);
 
                 if (FrameTime >= 1.0) {
                     FrameTime = 0;
