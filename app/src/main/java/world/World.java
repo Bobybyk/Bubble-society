@@ -18,28 +18,34 @@ import collision.AABB;
 import entity.Entity;
 import entity.FollowerDisplay;
 import entity.InsurgentDisplay;
-import entity.ShiftingVector;
 import entity.Transform;
-import game.Game;
-import game.worker.Follower;
-import game.worker.Worker;
 import io.Window;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Random;
+import java.util.Map;
 import javax.imageio.ImageIO;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import render.Camera;
 import render.Shader;
+import simulation.Ball;
+import simulation.Faction;
+import simulation.Obstacles;
+import simulation.RectZone;
+import simulation.Simulation;
+import simulation.SimulationListener;
 
-public class World {
+/**
+ * Vue du monde : carte de tuiles, caméra et entités affichées. L'état des boules vit dans {@link
+ * Simulation} ; le monde se contente d'y associer une entité graphique par boule.
+ */
+public class World implements SimulationListener {
 
     private int viewX;
     private int viewY;
@@ -51,27 +57,20 @@ public class World {
 
     private AABB[] boudingBoxes;
 
-    private HashMap<Entity, ShiftingVector> entitiesBindShiftCoord =
-            new HashMap<Entity, ShiftingVector>();
+    private final Simulation simulation;
 
-    private ArrayList<Entity> alive = new ArrayList<Entity>();
-    private ArrayList<Entity> dead = new ArrayList<Entity>();
-
-    private List<Entity> entities = new ArrayList<Entity>();
-
-    private HashMap<Integer, Zone> bordersInterval = new HashMap<>();
+    /** une entité graphique par boule, vivante ou morte */
+    private final HashMap<Ball, Entity> views = new LinkedHashMap<>();
 
     private Matrix4f world;
     private Entity entity;
-    private boolean firstEntitiesSpecDefined = false;
 
-    private static int COOLDOWN_MIN = 150;
-    private static int COOLDOWN_MAX = 300;
-    private static int SHIFTING_MIN = 150;
-    private static int SHIFTING_MAX = 300;
     private static int RESIZE_COEF = 32;
 
-    public World(String world, Camera camera) {
+    public World(String world, Camera camera, Simulation simulation) {
+        this.simulation = simulation;
+        simulation.addListener(this);
+        simulation.setObstacles(this::isSolidTile);
         try {
             BufferedImage tileSheet =
                     ImageIO.read(new File("src/main/resources/levels/" + world + "/tiles.png"));
@@ -90,11 +89,12 @@ public class World {
 
             this.tiles = new byte[width * height];
             this.boudingBoxes = new AABB[width * height];
-            this.entitiesBindShiftCoord = new HashMap<Entity, ShiftingVector>();
 
-            Transform transform;
-            List<Integer> tmpBorderCordsX = new LinkedList<>();
-            List<Integer> tmpBorderCordsY = new LinkedList<>();
+            // bornes des murs de la carte, en coordonnées de tuiles
+            int minTx = Integer.MAX_VALUE;
+            int maxTx = Integer.MIN_VALUE;
+            int minTy = Integer.MAX_VALUE;
+            int maxTy = Integer.MIN_VALUE;
 
             // level loader
             for (int y = 0; y < height; y++) {
@@ -105,35 +105,24 @@ public class World {
                     int entityIndex = (colorEntitySheet[x + y * width] >> 16) & 0xFF;
                     int entityAlpha = (colorEntitySheet[x + y * width] >> 24) & 0xFF;
 
-                    Tile t;
-
-                    try {
-                        t = Tile.tiles[red];
-                    } catch (ArrayIndexOutOfBoundsException e) {
-                        t = null;
-                    }
+                    Tile t = red < Tile.tiles.length ? Tile.tiles[red] : null;
                     if (t != null) {
                         setTile(t, x, y);
-                    }
-                    if (t.isSolid()) {
-                        tmpBorderCordsX.add(x * 2);
-                        tmpBorderCordsY.add(-y * 2);
+                        if (t.isSolid()) {
+                            minTx = Math.min(minTx, x);
+                            maxTx = Math.max(maxTx, x);
+                            minTy = Math.min(minTy, y);
+                            maxTy = Math.max(maxTy, y);
+                        }
                     }
                     if (entityAlpha > 0) {
-                        transform = new Transform();
-                        // set default position in the world for the entity
-                        transform.pos.x = x * 2;
-                        transform.pos.y = -y * 2;
                         switch (entityIndex) {
                             case 1: /* follower */
-                                entity = new FollowerDisplay(transform);
-                                entitiesBindShiftCoord.put(entity, new ShiftingVector(0.0, 0.0, 0.0));
-                                entities.add(entity);
-                                alive.add(entity);
-                                checkCollisions();
-                                camera.getPosition().set(transform.pos.mul(-scale, new Vector3f()));
+                                simulation.spawnRandom(Faction.BLUE, x * 2, -y * 2);
+                                camera.getPosition().set(new Vector3f(x * 2, -y * 2, 0).mul(-scale));
                                 break;
                             case 2: /* insurgent */
+                                simulation.spawnRandom(Faction.RED, x * 2, -y * 2);
                                 break;
                             default: /* no entities */
                                 break;
@@ -141,59 +130,77 @@ public class World {
                     }
                 }
             }
-            fillBorderCoords(tmpBorderCordsX, tmpBorderCordsY);
+            if (minTx <= maxTx) {
+                RectZone zone = RectZone.fromTiles(minTx, maxTx, minTy, maxTy);
+                simulation.addZone(zone);
+                DebugLogger.print(DebugType.ZONE, "new Zone Created : " + zone);
+            }
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
-    public World() {
-        this.width = 128;
-        this.height = 128;
-        this.scale = 16;
+    // ------------------------------------------------------------------ simulation -> vue
 
-        this.tiles = new byte[width * height];
-        this.boudingBoxes = new AABB[width * height];
-        this.world = new Matrix4f().setTranslation(new Vector3f(0));
-        this.world.scale(scale);
+    @Override
+    public void onSpawned(Ball ball) {
+        views.put(ball, createView(ball));
     }
 
-    public Entity spawnEntity(int id) {
-        Transform transform = new Transform();
-        transform.pos.x = 120;
-        transform.pos.y = -120;
-        switch (id) {
-            case 1:
-                entity = new FollowerDisplay(transform);
-                entitiesBindShiftCoord.put(entity, new ShiftingVector(0.0, 0.0, 0.0));
-                entities.add(entity);
-                alive.add(entity);
-                break;
-            case 2:
-                entity = new InsurgentDisplay(transform);
-                entitiesBindShiftCoord.put(entity, new ShiftingVector(0.0, 0.0, 0.0));
-                entities.add(entity);
-                alive.add(entity);
-                break;
+    @Override
+    public void onConverted(Ball ball, Faction from) {
+        DebugLogger.print(DebugType.ENTITIES, "CONVERSION " + ball);
+        Entity old = views.get(ball);
+        Entity converted = createView(ball);
+        if (old == entity) {
+            entity = converted;
         }
+        views.put(ball, converted);
+    }
 
+    @Override
+    public void onDied(Ball ball) {
+        DebugLogger.print(DebugType.ENTITIES, "DEATH " + ball);
+    }
+
+    private Entity createView(Ball ball) {
+        Transform transform = new Transform();
+        transform.pos.set((float) ball.getX(), (float) ball.getY(), 0);
+        entity =
+                ball.getFaction() == Faction.RED
+                        ? new InsurgentDisplay(transform)
+                        : new FollowerDisplay(transform);
         return entity;
     }
 
-    public void defineZoneBorder(Vector3f pos) {
-        setTile(Tile.zoneTile, (int) -(pos.x), (int) (pos.y));
-    }
-
-    public void killEntity(Entity entity) {
-        dead.add(entity);
-        alive.remove(entity);
-    }
-
-    private void setFirstEntitiesSpec(Game game) {
-        for (HashMap.Entry<Entity, ShiftingVector> entity : entitiesBindShiftCoord.entrySet()) {
-            game.defineEntity(entity.getKey());
+    /** Recopie l'état de la simulation dans les entités, avant le rendu. */
+    public void syncEntities() {
+        for (Map.Entry<Ball, Entity> e : views.entrySet()) {
+            e.getValue().syncWith(e.getKey());
         }
-        firstEntitiesSpecDefined = true;
+    }
+
+    public Simulation getSimulation() {
+        return simulation;
+    }
+
+    // ------------------------------------------------------------------ tuiles
+
+    private boolean isSolidTile(int tx, int ty) {
+        if (tx < 0 || ty < 0 || tx >= width || ty >= height) {
+            return false;
+        }
+        Tile t = Tile.tiles[tiles[tx + ty * width]];
+        return t != null && t.isSolid();
+    }
+
+    public void defineZoneBorder(Vector3f pos) {
+        int tx = (int) -(pos.x);
+        int ty = (int) (pos.y);
+        if (tx < 0 || ty < 0 || tx >= width || ty >= height) {
+            return;
+        }
+        setTile(Tile.zoneTile, tx, ty);
     }
 
     public void calculateView(Window window) {
@@ -247,128 +254,16 @@ public class World {
             }
         }
 
-        for (HashMap.Entry<Entity, ShiftingVector> entity : entitiesBindShiftCoord.entrySet()) {
-            entity.getKey().render(shader, cam, this);
+        for (Entity e : views.values()) {
+            e.render(shader, cam, this);
         }
     }
 
-    public void entitiesUpdate(float delta, Game game, Window window) {
-
-        // define entities spec for those which could be spawned by entities map parsing
-        if (firstEntitiesSpecDefined == false) {
-            setFirstEntitiesSpec(game);
-        }
-
-        Random rand = new Random();
-        int x, y;
-        double length;
-        List<Entity> entitiesToConvert = new ArrayList<Entity>();
-
-        // for each entity alive
-        for (Entity entityAlive : alive) {
-
-            // declare stats for initial entities (given by the entities.png)
-            if (!game.getWorkerBindView().get(entityAlive).getWanderState()) {
-                entityAlive.wanderUpdate(delta, entityShiftVector(entityAlive));
-            }
-
-            // give shifting vector components (coords, translation...)
-            if (entityTranslation(entityAlive) <= 0 && entityShiftX(entityAlive) == 0) {
-                x = rand.nextInt(2);
-                y = rand.nextInt(2);
-                length = SHIFTING_MIN + (SHIFTING_MAX - SHIFTING_MIN) * rand.nextDouble();
-                x = x == 0 ? -2 : 2;
-                y = y == 0 ? -2 : 2;
-                entitiesBindShiftCoord.put(entityAlive, new ShiftingVector((double) x, (double) y, length));
-                continue;
-            }
-
-            // decrease translation if it's not equals to 0
-            if (entityTranslation(entityAlive) > 0) {
-                entityShiftVector(entityAlive).decreaseTranslation();
-            }
-
-            // reset coords and define a new translation for shifting vector
-            if (entityTranslation(entityAlive) <= 0 && entityShiftX(entityAlive) != 0) {
-                length = COOLDOWN_MIN + (COOLDOWN_MAX - COOLDOWN_MIN) * rand.nextDouble();
-                entityShiftVector(entityAlive).resetX();
-                entityShiftVector(entityAlive).resetY();
-                entityShiftVector(entityAlive).setTranslation(length);
-            }
-
-            // if entity hasn't anought anymore, add it to the conversion list
-            if (workerInstanceOfFollower(game, entityAlive)
-                    && entityHpLowerThanEntityWill(game, entityAlive)) {
-                entitiesToConvert.add(entityAlive);
-            }
-
-            // update entity position and animation
-            entityAlive.wanderUpdate(delta, entitiesBindShiftCoord.get(entityAlive));
-        }
-
-        for (int i = 0; i < entitiesToConvert.size(); i++) {
-
-            DebugLogger.print(DebugType.ENTITIES, "CONVERSION");
-
-            if (entitiesToConvert.get(i).getCycle(FollowerDisplay.ANIM_CONVERSION)) {
-                game.changeWorkerState(
-                        game.removeEntity(entitiesToConvert.get(i)),
-                        entityConversion(entitiesToConvert.get(i)));
-            } else {
-                ((FollowerDisplay) entitiesToConvert.get(i)).conversionUpdate();
-            }
-        }
-
-        // parse dead entities list and update their animation
-        for (Entity deadEntities : dead) {
-            deadEntities.deathUpdate();
-        }
-
-        // check colisions between every entity
-        checkCollisions();
-    }
-
-    // -----------
-
-    public boolean workerInstanceOfFollower(Game game, Entity entity) {
-        return entityAlive(game, entity) instanceof Follower;
-    }
-
-    public ShiftingVector entityShiftVector(Entity entity) {
-        return entitiesBindShiftCoord.get(entity);
-    }
-
-    public double entityShiftX(Entity entity) {
-        return entitiesBindShiftCoord.get(entity).getX();
-    }
-
-    public double entityTranslation(Entity entity) {
-        return entitiesBindShiftCoord.get(entity).getTranslation();
-    }
-
-    public boolean entityHpLowerThanEntityWill(Game game, Entity entity) {
-        return entityHp(game, entity) < entityWill(game, entity);
-    }
-
-    public int entityWill(Game game, Entity entity) {
-        return game.getWorkerBindView().get(entity).getWill();
-    }
-
-    public int entityHp(Game game, Entity entity) {
-        return game.getWorkerBindView().get(entity).getHp();
-    }
-
-    public Worker entityAlive(Game game, Entity entity) {
-        return game.getWorkerBindView().get(entity);
-    }
-
-    // -----------
-
+    /** Contrôle manuel des entités (flèches), non utilisé par la boucle principale. */
     public void update(float delta, Window window, Camera camera) {
-        List<Entity> entities = new ArrayList<Entity>();
-        for (HashMap.Entry<Entity, ShiftingVector> entity : entitiesBindShiftCoord.entrySet()) {
-            entity.getKey().update(delta, window, camera, this);
-            entities.add(entity.getKey());
+        List<Entity> entities = new ArrayList<Entity>(views.values());
+        for (Entity e : entities) {
+            e.update(delta, window, camera, this);
         }
         // collision between tiles and entities
         for (int i = 0; i < entities.size(); i++) {
@@ -378,64 +273,6 @@ public class World {
             }
             entities.get(i).collideWithTiles(this);
         }
-    }
-
-    private void checkCollisions() {
-        // collision between tiles and entities
-        for (int i = 0; i < entities.size(); i++) {
-            entities.get(i).collideWithTiles(this);
-            for (int j = i + 1; j < entities.size(); j++) {
-                entities.get(i).collideWithEntity(entities.get(j));
-            }
-            entities.get(i).collideWithTiles(this);
-        }
-    }
-
-    public boolean entityIsInZone(Entity entity, Game game) {
-        if (!game.getWorkerBindView().get(entity).getZone()) {
-            return false;
-        }
-        if (entity.getTransform().getPosition().x
-                < bordersInterval.get(game.getWorkerBindView().get(entity).getZoneId()).getX1()) {
-            return false;
-        }
-        if (entity.getTransform().getPosition().x
-                > bordersInterval.get(game.getWorkerBindView().get(entity).getZoneId()).getX2()) {
-            return false;
-        }
-        if (entity.getTransform().getPosition().y
-                < -bordersInterval.get(game.getWorkerBindView().get(entity).getZoneId()).getY1()) {
-            return false;
-        }
-        if (entity.getTransform().getPosition().y
-                > -bordersInterval.get(game.getWorkerBindView().get(entity).getZoneId()).getY2()) {
-            return false;
-        }
-        return true;
-    }
-
-    public Entity entityConversion(Entity entity) {
-        Entity trans = null;
-        ShiftingVector entityShiftCoords = entitiesBindShiftCoord.get(entity);
-        if (entity instanceof FollowerDisplay) {
-            trans = new InsurgentDisplay(entity.getTransform());
-        }
-        if (entity instanceof InsurgentDisplay) {
-            trans = new FollowerDisplay(entity.getTransform());
-        }
-        entities.remove(entity);
-        entities.add(trans);
-        alive.remove(entity);
-        alive.add(trans);
-        entitiesBindShiftCoord.remove(entity);
-        entitiesBindShiftCoord.put(trans, entityShiftCoords);
-        return trans;
-    }
-
-    public void removeEntity(Entity entity) {
-        entities.remove(entity);
-        entitiesBindShiftCoord.remove(entity);
-        entity = null;
     }
 
     // to avoid going out the map
@@ -459,33 +296,21 @@ public class World {
         }
     }
 
+    /** Agrandit la carte quand une boule en sort par la droite ou par le bas. */
     public void correctMapSize(Window window) {
-        Vector3f pos = null;
-
-        for (int i = 0; i < entities.size(); i++) {
-            pos = entities.get(i).getTransform().getPosition();
-            DebugLogger.print(DebugType.ENTITIES, "X : " + pos.x + " ; Y : " + pos.y);
-            if (pos.x > width * 2) {
-                DebugLogger.print(DebugType.RESIZE, "RIGHT : " + pos.x + " ; " + width);
+        for (Ball b : simulation.getBalls()) {
+            DebugLogger.print(DebugType.ENTITIES, "X : " + b.getX() + " ; Y : " + b.getY());
+            if (b.getX() > width * 2) {
+                DebugLogger.print(DebugType.RESIZE, "RIGHT : " + b.getX() + " ; " + width);
                 this.width += RESIZE_COEF;
                 this.height += RESIZE_COEF;
                 repaintTiles();
             }
-            if (pos.x < 0) {
-                DebugLogger.print(
-                        DebugType.RESIZE, "LEFT : " + pos.x + " ; " + width + " - can't be resized");
-                pos.x = 0;
-            }
-            if (pos.y < -height * 2) {
-                DebugLogger.print(DebugType.RESIZE, "DOWN : " + pos.y + " ; " + height);
+            if (b.getY() < -height * 2) {
+                DebugLogger.print(DebugType.RESIZE, "DOWN : " + b.getY() + " ; " + height);
                 this.width += RESIZE_COEF;
                 this.height += RESIZE_COEF;
                 repaintTiles();
-            }
-            if (pos.y > 0) {
-                DebugLogger.print(
-                        DebugType.RESIZE, "UP : " + pos.y + " ; " + height + " - can't be resized");
-                pos.y = 0;
             }
         }
     }
@@ -515,26 +340,6 @@ public class World {
 
     private void setBoundingBoxes() {
         boudingBoxes = new AABB[width * height];
-    }
-
-    private void fillBorderCoords(List<Integer> tmpBorderCordsX, List<Integer> tmpBorderCordsY) {
-        bordersInterval.put(
-                bordersInterval.size(),
-                new Zone(
-                        tmpBorderCordsX.get(0),
-                        tmpBorderCordsX.get(tmpBorderCordsX.size() - 1),
-                        tmpBorderCordsY.get(0),
-                        tmpBorderCordsY.get(tmpBorderCordsY.size() - 1)));
-        DebugLogger.print(
-                DebugType.ZONE,
-                "new Zone Created : \n    X1 : "
-                        + tmpBorderCordsX.get(0)
-                        + "\n   X2 : "
-                        + tmpBorderCordsX.get(tmpBorderCordsX.size() - 1)
-                        + "\n   Y1 : "
-                        + tmpBorderCordsY.get(0)
-                        + "\n   Y2 : "
-                        + tmpBorderCordsY.get(tmpBorderCordsY.size() - 1));
     }
 
     public Tile getTile(int x, int y) {

@@ -12,7 +12,6 @@
  */
 package entity;
 
-import game.worker.Worker;
 import io.Window;
 import java.util.HashMap;
 import org.joml.Vector2f;
@@ -47,7 +46,6 @@ public class FollowerDisplay extends Entity {
     private Animation conversion;
 
     private boolean cameraOnWorker;
-    private Worker worker;
 
     public FollowerDisplay(Transform transform) {
         super(ANIM_SIZE, transform);
@@ -71,24 +69,6 @@ public class FollowerDisplay extends Entity {
     }
 
     @Override
-    public void wanderUpdate(float delta, ShiftingVector coords) {
-        Vector2f movement = new Vector2f();
-
-        movement.add((int) (double) coords.getX() * delta, (int) (double) coords.getY() * delta);
-        move(movement);
-
-        casualAnimUpdate(movement);
-    }
-
-    public void casualAnimUpdate(Vector2f movement) {
-        if (movement.x != 0 || movement.y != 0) {
-            useAnimation(ANIM_MOVE);
-        } else {
-            useAnimation(ANIM_IDLE);
-        }
-    }
-
-    @Override
     public void deathUpdate() {
         if (dying.hasMadeACycle()) {
             useAnimation(ANIM_DEAD);
@@ -97,6 +77,7 @@ public class FollowerDisplay extends Entity {
         }
     }
 
+    @Override
     public void conversionUpdate() {
         useAnimation(ANIM_CONVERSION);
     }
@@ -146,9 +127,5 @@ public class FollowerDisplay extends Entity {
 
     public boolean getCycle(int id) {
         return animationBindId.get(id).hasMadeACycle();
-    }
-
-    public void setWorker(Worker worker) {
-        this.worker = worker;
     }
 }

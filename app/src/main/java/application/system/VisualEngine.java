@@ -17,9 +17,7 @@ import static org.lwjgl.opengl.GL11.*;
 
 import application.debug.DebugLogger;
 import application.debug.DebugType;
-import application.system.timers.GameTimer;
 import assets.Assets;
-import game.Game;
 import io.Timer;
 import io.Window;
 import java.util.Arrays;
@@ -28,15 +26,15 @@ import org.lwjgl.glfw.*;
 import org.lwjgl.opengl.GL;
 import render.Camera;
 import render.Shader;
+import simulation.Faction;
+import simulation.Simulation;
 import world.TileRenderer;
 import world.World;
 
 public class VisualEngine {
 
-    /** contient les éléments de jeu et agit sur leurs états */
-    private Game game;
-    /** bat la mesure du temps */
-    private GameTimer spawner;
+    /** état du jeu, en Java pur, avancé par pas fixes */
+    private Simulation simulation;
     /** contient les éléments de position et projection de la caméra */
     private Camera camera;
     /** contient les règles du jeu et s'assure de leur respect */
@@ -103,16 +101,28 @@ public class VisualEngine {
 
         DebugType.gc = this;
 
-        // initialisation du monde
-        world = new World("vanilla", camera);
+        // initialisation du jeu puis du monde (qui y ajoute les boules de la carte)
+        simulation = new Simulation();
+        world = new World("vanilla", camera, simulation);
         world.calculateView(window);
 
-        // initialisation du jeu
-        game = new Game(world);
-        spawner = new GameTimer(game);
+        // zoom : le callback est enregistré une seule fois
+        GLFW.glfwSetScrollCallback(
+                window.getWindow(),
+                new GLFWScrollCallback() {
+                    @Override
+                    public void invoke(long win, double dx, double dy) {
+                        world.setScale((int) dy, window, camera);
+                        DebugLogger.print(DebugType.RESIZE, "world scale : " + world.getScale());
+                    }
+                });
 
-        // 60fps
-        frameCap = 1.0 / 60.0;
+        // un pas de simulation par frame logique : 60 par seconde
+        frameCap = Simulation.TICK;
+    }
+
+    /** Boucle principale : tourne jusqu'à la fermeture de la fenêtre, puis libère les ressources. */
+    public void run() {
 
         FrameTime = 0;
         frames = 0;
@@ -131,9 +141,6 @@ public class VisualEngine {
             FrameTime += passed;
             time = time2;
 
-            // calculs relatifs au jeu (spawn...)
-            spawner.gameProcess();
-
             // frame qui n'ont pas à être rendues
             while (unprocessed >= frameCap) {
 
@@ -149,7 +156,6 @@ public class VisualEngine {
 
                 if (window.getInput().isKeyReleased(GLFW_KEY_ESCAPE)) {
                     glfwSetWindowShouldClose(window.getWindow(), true);
-                    DebugLogger.destroyGraphicEngine();
                 }
                 if (window.getInput().isKeyReleased(GLFW_KEY_F10)) {
                     if (world.getEntityDisplay() != null) {
@@ -177,18 +183,6 @@ public class VisualEngine {
                         DebugType.UIEXT,
                         "mouse cursor position : " + Arrays.toString(window.getMousePosition()));
 
-                // zoom
-                GLFW.glfwSetScrollCallback(
-                        window.getWindow(),
-                        new GLFWScrollCallback() {
-                            @Override
-                            public void invoke(long win, double dx, double dy) {
-                                // System.out.println(dy);
-                                world.setScale((int) dy, window, camera);
-                                DebugLogger.print(DebugType.RESIZE, "world scale : " + world.getScale());
-                            }
-                        });
-
                 // déplacement de la caméra
                 if (window.getInput().isKeyDown(GLFW.GLFW_KEY_A)) {
                     camera.getPosition().sub(new Vector3f(-5, 0, 0));
@@ -209,16 +203,15 @@ public class VisualEngine {
 
                 // spawn followers
                 if (window.getInput().isKeyDown(GLFW.GLFW_KEY_F)) {
-                    game.spawnWorker(1);
+                    simulation.spawnRandom(Faction.BLUE);
                 }
                 // spawn insurgents
                 if (window.getInput().isKeyDown(GLFW.GLFW_KEY_I)) {
-                    game.spawnWorker(2);
+                    simulation.spawnRandom(Faction.RED);
                 }
 
-                // bloque le déplacement de la caméra
-                // world.update((float)frameCap, window, camera);
-                world.entitiesUpdate((float) frameCap, game, window);
+                // un pas fixe de simulation
+                simulation.step();
                 world.correctCamera(camera, window);
                 world.correctMapSize(window);
 
@@ -237,6 +230,8 @@ public class VisualEngine {
             if (canRender) {
                 glClear(GL_COLOR_BUFFER_BIT);
 
+                world.syncEntities();
+
                 world.render(tiles, shader, camera);
 
                 window.swapBuffers();
@@ -248,7 +243,7 @@ public class VisualEngine {
         glfwTerminate();
     }
 
-    public Game getGame() {
-        return game;
+    public Simulation getSimulation() {
+        return simulation;
     }
 }

@@ -15,10 +15,22 @@ package application.system;
 import application.debug.DebugType;
 
 public class EngineCreator extends Thread {
-    public static VisualEngine gcEngine;
+    public static volatile VisualEngine gcEngine;
 
+    public EngineCreator() {
+        super("visual-engine");
+    }
+
+    @Override
     public void run() {
-        gcEngine = new VisualEngine();
-        DebugType.gc = gcEngine;
+        try {
+            gcEngine = new VisualEngine();
+            DebugType.gc = gcEngine;
+            gcEngine.run();
+        } finally {
+            // la fenêtre est fermée : le thread se termine de lui-même, sans Thread.stop()
+            gcEngine = null;
+            DebugType.gc = null;
+        }
     }
 }

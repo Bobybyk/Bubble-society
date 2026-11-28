@@ -1,6 +1,5 @@
 package entity;
 
-import game.worker.Worker;
 import io.Window;
 import java.util.HashMap;
 import org.joml.Vector2f;
@@ -34,7 +33,6 @@ public class InsurgentDisplay extends Entity {
 
     private boolean cameraOnWorker;
 
-    private Worker worker;
 
     public InsurgentDisplay(Transform transform) {
         super(ANIM_SIZE, transform);
@@ -89,24 +87,6 @@ public class InsurgentDisplay extends Entity {
     }
 
     @Override
-    public void wanderUpdate(float delta, ShiftingVector coords) {
-        Vector2f movement = new Vector2f();
-
-        movement.add((int) (double) coords.getX() * delta, (int) (double) coords.getY() * delta);
-        move(movement);
-
-        casualAnimUpdate(movement);
-    }
-
-    public void casualAnimUpdate(Vector2f movement) {
-        if (movement.x != 0 || movement.y != 0) {
-            useAnimation(ANIM_MOVE);
-        } else {
-            useAnimation(ANIM_IDLE);
-        }
-    }
-
-    @Override
     public void deathUpdate() {
         if (dying.hasMadeACycle()) {
             useAnimation(ANIM_DEAD);
@@ -122,9 +102,5 @@ public class InsurgentDisplay extends Entity {
         } else {
             cameraOnWorker = true;
         }
-    }
-
-    public void setWorker(Worker worker) {
-        this.worker = worker;
     }
 }

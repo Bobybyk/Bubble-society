@@ -10,11 +10,15 @@
  * TO ALLOW ANY THIRD PARTY TO ACCESS TO THIS CREATION IN AN UNFAIR OR ABUSIVE MANNER;
  *
  */
-package game.worker;
+package simulation;
 
-public class Follower extends Worker {
+/** Couleur d'une boule. Bleu = follower, rouge = insurgent. */
+public enum Faction {
+    BLUE,
+    RED;
 
-    public Follower(WorkerBuilder worker) {
-        super(worker);
+    /** La faction vers laquelle une boule de cette faction se convertit. */
+    public Faction opposite() {
+        return this == BLUE ? RED : BLUE;
     }
 }

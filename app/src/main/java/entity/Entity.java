@@ -15,7 +15,6 @@ package entity;
 import assets.Assets;
 import collision.AABB;
 import collision.Collision;
-import game.worker.Worker;
 import io.Window;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -23,6 +22,7 @@ import org.joml.Vector3f;
 import render.Animation;
 import render.Camera;
 import render.Shader;
+import simulation.Ball;
 import world.World;
 
 public abstract class Entity {
@@ -134,13 +134,30 @@ public abstract class Entity {
 
     public abstract void update(float delta, Window window, Camera camera, World world);
 
-    public abstract void wanderUpdate(float delta, ShiftingVector coords);
-
     public abstract void deathUpdate();
 
     public abstract void changeCameraMod();
 
-    public abstract void setWorker(Worker worker);
+    /** Joue l'animation de conversion, si l'entité en a une. */
+    public void conversionUpdate() {}
+
+    /**
+     * Recopie l'état d'une boule de la simulation : position et animation. C'est le seul point où la
+     * vue lit la simulation.
+     *
+     * @param ball la boule représentée par cette entité
+     */
+    public void syncWith(Ball ball) {
+        transform.pos.set((float) ball.getX(), (float) ball.getY(), 0);
+        boudingBoxes.getCenter().set(transform.pos.x, transform.pos.y);
+        if (!ball.isAlive()) {
+            deathUpdate();
+        } else if (ball.isConverting()) {
+            conversionUpdate();
+        } else {
+            useAnimation(ball.isMoving() ? 1 : 0);
+        }
+    }
 
     /**
      * @param shader shader to use
