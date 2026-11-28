@@ -34,6 +34,7 @@ import render.Shader;
 import simulation.Ball;
 import simulation.Faction;
 import simulation.Simulation;
+import simulation.behavior.BallState;
 import world.World;
 
 public abstract class Entity {
@@ -298,6 +299,18 @@ public abstract class Entity {
     private double flashStart = -1;
     private float flashStrength;
 
+    /** durée d'un coup porté (élan vers la cible puis retour) */
+    private static final double LUNGE_DURATION = 0.3;
+    /** distance de l'élan, en unités du monde */
+    private static final float LUNGE_DISTANCE = 1.2f;
+    private double lungeStart = -1;
+    private float lungeX;
+    private float lungeY;
+    /** rouge qui assiège une zone sans bouger : elle trépigne */
+    private boolean agitated;
+    /** la boule vient de prendre un coup (lu puis remis à faux par le monde) */
+    private boolean justHit;
+
     /** ondes en cours : {début, r, g, b, taille} */
     private final List<float[]> waves = new ArrayList<>();
 
@@ -324,6 +337,31 @@ public abstract class Entity {
         float[] c = factionColor(to);
         addWave(c[0], c[1], c[2], 3.2f);
         flash(c[0], c[1], c[2], 0.9f);
+    }
+
+    /**
+     * La boule porte un coup : elle s'élance vers la cible puis revient à sa place.
+     *
+     * @param tx position x visée (monde)
+     * @param ty position y visée (monde)
+     */
+    public void lunge(float tx, float ty) {
+        float dx = tx - transform.pos.x;
+        float dy = ty - transform.pos.y;
+        float d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (d < 1e-4f) {
+            return;
+        }
+        lungeX = dx / d;
+        lungeY = dy / d;
+        lungeStart = Timer.getTime();
+    }
+
+    /** @return true si la boule a pris un coup depuis le dernier appel */
+    public boolean consumeHit() {
+        boolean h = justHit;
+        justHit = false;
+        return h;
     }
 
     /** @return true quand le cadavre s'est complètement effacé et que la vue peut être oubliée */
@@ -363,11 +401,17 @@ public abstract class Entity {
         boudingBoxes.getCenter().set(transform.pos.x, transform.pos.y);
 
         faction = ball.getFaction();
+        agitated =
+                ball.isAlive()
+                        && faction == Faction.RED
+                        && ball.getMind().state() == BallState.ATTACK_ZONE
+                        && !ball.isMoving();
         int hp = ball.getHp();
         if (lastHp >= 0 && ball.isAlive()) {
             if (hp <= lastHp - 3) {
                 flash(1f, 1f, 1f, 0.85f); // coup reçu
                 hpChange = t;
+                justHit = true;
             } else if (hp >= lastHp + 2 && t - lastHeal > 1.5) {
                 flash(0.5f, 1f, 0.6f, 0.4f); // soin, au plus toutes les 1,5 s
                 lastHeal = t;
@@ -443,6 +487,25 @@ public abstract class Entity {
         float speed = (float) Math.sqrt(vx * vx + vy * vy);
         float stretch = alive ? Math.min(MAX_STRETCH, speed * 0.02f) : 0f;
         float angle = speed > 0.01f ? (float) Math.atan2(vy, vx) : 0f;
+
+        if (agitated) {
+            // trépignement devant le mur
+            jx += 0.07f * (float) Math.sin(t * 31 + phase);
+            jy += 0.07f * (float) Math.sin(t * 23 + phase * 2);
+        }
+        if (lungeStart >= 0) {
+            float p = (float) ((now - lungeStart) / LUNGE_DURATION);
+            if (p >= 1f || !alive) {
+                lungeStart = -1;
+            } else {
+                // élan rapide (30 % du temps) puis retour plus lent
+                float k = p < 0.3f ? easeOut(p / 0.3f) : 1f - easeOut((p - 0.3f) / 0.7f);
+                jx += lungeX * LUNGE_DISTANCE * k;
+                jy += lungeY * LUNGE_DISTANCE * k;
+                stretch = Math.max(stretch, 0.18f * k);
+                angle = (float) Math.atan2(lungeY, lungeX);
+            }
+        }
 
         camera.getProjection().mul(world.getWorldMatrix4f(), body);
         body.translate(transform.pos.x + jx, transform.pos.y + jy, 0)

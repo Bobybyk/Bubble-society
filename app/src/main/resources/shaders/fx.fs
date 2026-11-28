@@ -2,7 +2,8 @@
 
 // Effets procéduraux dessinés autour des boules (aucune texture) :
 // 0 = ombre portée, 1 = anneau de PV, 2 = bouclier des jaunes, 3 = onde (naissance, mort,
-// conversion), 4 = halo maladif des vertes, 5 = éclats d'un mur qui s'effondre
+// conversion), 4 = halo maladif des vertes, 5 = éclats d'un mur qui s'effondre,
+// 6 = étincelles d'un coup
 uniform int mode;
 // couleur de l'effet, a = opacité
 uniform vec4 color;
@@ -75,6 +76,27 @@ void main() {
                 a = fade;
             }
         }
+    }
+    else if (mode == 6) {
+        // étincelles : traits courts qui jaillissent du point d'impact, plus un éclair au centre
+        float r = params.x;
+        float fade = 1.0 - r;
+        a = (1.0 - smoothstep(0.0, 0.35, d)) * (1.0 - smoothstep(0.0, 0.35, r));
+        for (int i = 0; i < 10; i++) {
+            float fi = float(i);
+            float h1 = fract(sin((fi + params.z) * 12.9898) * 43758.5453);
+            float h2 = fract(sin((fi + params.z) * 78.233) * 43758.5453);
+            float ang = 6.2832 * (fi / 10.0 + 0.08 * h1);
+            vec2 dir = vec2(cos(ang), sin(ang));
+            float head = (0.25 + 0.7 * h2) * (1.0 - (1.0 - r) * (1.0 - r));
+            float tail = max(0.0, head - 0.22);
+            float along = dot(p, dir);
+            float across = abs(dot(p, vec2(-dir.y, dir.x)));
+            if (along > tail && along < head && across < 0.045) {
+                a = max(a, fade);
+            }
+        }
+        rgb = mix(color.rgb, vec3(1.0), 0.35 * fade);
     }
     gl_FragColor = vec4(rgb, a * color.a);
 }

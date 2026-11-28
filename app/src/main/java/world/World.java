@@ -41,6 +41,7 @@ import simulation.Ball;
 import simulation.Faction;
 import simulation.Simulation;
 import simulation.SimulationListener;
+import simulation.behavior.BallState;
 import simulation.zone.WallGrid;
 import simulation.zone.ZoneType;
 
@@ -81,8 +82,13 @@ public class World implements SimulationListener {
     /** murs effondrés dont les éclats volent encore : {x, y, moment} */
     private final List<double[]> collapses = new ArrayList<>();
     /** durée d'un éclat orangé de coup, et de l'effondrement d'un mur */
-    private static final double HIT_FLASH = 0.2;
+    private static final double HIT_FLASH = 0.35;
     private static final double COLLAPSE_DURATION = 0.8;
+    /** étincelles des coups en cours : {x, y, moment}, en coordonnées du monde */
+    private final List<double[]> sparks = new ArrayList<>();
+    private static final double SPARK_DURATION = 0.4;
+    /** secousse d'un mur frappé, en unités du monde */
+    private static final float WALL_SHAKE = 0.18f;
 
     private Matrix4f world;
     private Entity entity;
@@ -207,6 +213,62 @@ public class World implements SimulationListener {
         for (Map.Entry<Ball, Entity> e : views.entrySet()) {
             e.getValue().syncWith(e.getKey());
         }
+        // une boule vient de prendre un coup : son agresseur s'élance, et des étincelles jaillissent
+        for (Map.Entry<Ball, Entity> e : views.entrySet()) {
+            if (!e.getValue().consumeHit()) {
+                continue;
+            }
+            Ball victim = e.getKey();
+            for (Ball b : simulation.getBalls()) {
+                if (b.getMind().targetBall() == victim
+                        && b.getMind().state() == BallState.ATTACK_BALL) {
+                    Entity attacker = views.get(b);
+                    if (attacker != null) {
+                        attacker.lunge((float) victim.getX(), (float) victim.getY());
+                    }
+                    sparks.add(
+                            new double[] {
+                                (b.getX() + victim.getX()) / 2,
+                                (b.getY() + victim.getY()) / 2,
+                                Timer.getTime()
+                            });
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Un mur vient de perdre des PV : la rouge qui l'assiège de plus près s'élance vers lui, et des
+     * étincelles jaillissent sur la face frappée.
+     */
+    private void wallStruck(int tx, int ty, double now) {
+        double wx = tx * 2.0;
+        double wy = -ty * 2.0;
+        Ball best = null;
+        double bestD = 4.5;
+        for (Ball b : simulation.getBalls()) {
+            if (b.getFaction() != Faction.RED || b.getMind().state() != BallState.ATTACK_ZONE) {
+                continue;
+            }
+            double d = Math.hypot(b.getX() - wx, b.getY() - wy);
+            if (d < bestD) {
+                bestD = d;
+                best = b;
+            }
+        }
+        double sx = wx;
+        double sy = wy;
+        if (best != null) {
+            Entity e = views.get(best);
+            if (e != null) {
+                e.lunge((float) wx, (float) wy);
+            }
+            // point d'impact : sur le bord du mur, du côté de la rouge
+            sx = wx + Math.max(-1, Math.min(1, best.getX() - wx));
+            sy = wy + Math.max(-1, Math.min(1, best.getY() - wy));
+        }
+        sparks.add(new double[] {sx, sy, now});
     }
 
     public Simulation getSimulation() {
@@ -261,6 +323,26 @@ public class World implements SimulationListener {
         return scale * 2f;
     }
 
+    /** Étincelles des coups portés aux murs et aux boules. */
+    private void renderSparks(Camera cam) {
+        double now = Timer.getTime();
+        Vector4f color = new Vector4f(1f, 0.65f, 0.2f, 1f);
+        List<double[]> current;
+        synchronized (simulation) {
+            current = new ArrayList<>(sparks);
+            sparks.removeIf(sp -> now - sp[2] >= SPARK_DURATION);
+        }
+        for (double[] sp : current) {
+            float r = (float) ((now - sp[2]) / SPARK_DURATION);
+            if (r >= 1) {
+                continue;
+            }
+            Matrix4f m = cam.getProjection().mul(world);
+            m.translate((float) sp[0], (float) sp[1], 0).scale(2.4f);
+            fx.draw(BallFx.SPARKS, m, color, r, (float) now, (float) (sp[0] * 3.1 + sp[1] * 1.7));
+        }
+    }
+
     /** Éclats et poussière des murs qui viennent de tomber. */
     private void renderCollapses(Camera cam) {
         double now = Timer.getTime();
@@ -313,6 +395,7 @@ public class World implements SimulationListener {
                         Integer before = wallHp.put(key, hp);
                         if (before != null && hp < before) {
                             wallHit.put(key, now);
+                            wallStruck(tx, ty, now);
                         }
                         cellHp[k] = hp / (float) WallGrid.WALL_MAX_HP;
                     } else {
@@ -450,7 +533,14 @@ public class World implements SimulationListener {
                     }
                     groundShader.setUniform("hit", hitUniform.set(flash, 0, 0, 0));
                     groundShader.setUniform("zone", zoneColor(wall ? null : cellZone[k], zoneUniform));
-                    render.renderCell(tx, -ty, groundShader, world, cam);
+                    if (flash > 0) {
+                        // le mur frappé tremble un instant
+                        float ox = WALL_SHAKE * flash * (float) Math.sin(now * 90 + tx);
+                        float oy = WALL_SHAKE * flash * (float) Math.cos(now * 70 + ty);
+                        render.renderCell(tx, -ty, ox, oy, groundShader, world, cam);
+                    } else {
+                        render.renderCell(tx, -ty, groundShader, world, cam);
+                    }
                 }
             }
         }
@@ -480,6 +570,7 @@ public class World implements SimulationListener {
         for (Entity e : snapshot) {
             e.renderOverlay(fx, cam, this);
         }
+        renderSparks(cam);
     }
 
     /** Contrôle manuel des entités (flèches), non utilisé par la boucle principale. */
