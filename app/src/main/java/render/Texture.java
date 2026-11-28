@@ -12,12 +12,22 @@
  */
 package render;
 
-import static org.lwjgl.opengl.GL11.*;
-import static org.lwjgl.opengl.GL13.*;
+import static org.lwjgl.opengl.GL11.GL_NEAREST;
+import static org.lwjgl.opengl.GL11.GL_RGBA;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER;
+import static org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE;
+import static org.lwjgl.opengl.GL11.glBindTexture;
+import static org.lwjgl.opengl.GL11.glGenTextures;
+import static org.lwjgl.opengl.GL11.glTexImage2D;
+import static org.lwjgl.opengl.GL11.glTexParameterf;
+import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
+import static org.lwjgl.opengl.GL13.glActiveTexture;
 
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import javax.imageio.ImageIO;
 import org.lwjgl.BufferUtils;
@@ -27,10 +37,16 @@ public class Texture {
     private int width;
     private int height;
 
+    /**
+     * create a texture
+     *
+     * @param filename path to the texture
+     */
     public Texture(String filename) {
         BufferedImage bi;
         try {
-            bi = ImageIO.read(new File("src/main/resources/textures/" + filename));
+            URL path = Thread.currentThread().getContextClassLoader().getResource("textures/" + filename);
+            bi = ImageIO.read(path);
             width = bi.getWidth();
             height = bi.getHeight();
 
@@ -61,6 +77,11 @@ public class Texture {
         }
     }
 
+    /**
+     * bind the texture
+     *
+     * @param sampler sampler
+     */
     public void bind(int sampler) {
         if (sampler >= 0 && sampler <= 31) {
             glActiveTexture(GL_TEXTURE0 + sampler);

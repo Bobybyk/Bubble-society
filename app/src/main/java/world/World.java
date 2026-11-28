@@ -19,10 +19,10 @@ import entity.Entity;
 import entity.FollowerDisplay;
 import entity.InsurgentDisplay;
 import entity.Transform;
-import io.Window;
+import io.NewWindow;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -36,7 +36,6 @@ import render.Camera;
 import render.Shader;
 import simulation.Ball;
 import simulation.Faction;
-import simulation.Obstacles;
 import simulation.RectZone;
 import simulation.Simulation;
 import simulation.SimulationListener;
@@ -44,6 +43,9 @@ import simulation.SimulationListener;
 /**
  * Vue du monde : carte de tuiles, caméra et entités affichées. L'état des boules vit dans {@link
  * Simulation} ; le monde se contente d'y associer une entité graphique par boule.
+ *
+ * <p>Le moteur fait avancer la simulation sur son propre thread en tenant le verrou de l'objet
+ * {@link Simulation} ; le rendu prend ce même verrou pour lire l'état.
  */
 public class World implements SimulationListener {
 
@@ -72,10 +74,11 @@ public class World implements SimulationListener {
         simulation.addListener(this);
         simulation.setObstacles(this::isSolidTile);
         try {
-            BufferedImage tileSheet =
-                    ImageIO.read(new File("src/main/resources/levels/" + world + "/tiles.png"));
-            BufferedImage entitySheet =
-                    ImageIO.read(new File("src/main/resources/levels/" + world + "/entities.png"));
+            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            URL tilePath = loader.getResource("levels/" + world + "/tiles.png");
+            URL entityPath = loader.getResource("levels/" + world + "/entities.png");
+            BufferedImage tileSheet = ImageIO.read(tilePath);
+            BufferedImage entitySheet = ImageIO.read(entityPath);
 
             this.width = tileSheet.getWidth();
             this.height = tileSheet.getHeight();
@@ -173,8 +176,11 @@ public class World implements SimulationListener {
         return entity;
     }
 
-    /** Recopie l'état de la simulation dans les entités, avant le rendu. */
-    public void syncEntities() {
+    /**
+     * Recopie l'état de la simulation dans les entités. À appeler en tenant le verrou de la
+     * simulation.
+     */
+    private void syncEntities() {
         for (Map.Entry<Ball, Entity> e : views.entrySet()) {
             e.getValue().syncWith(e.getKey());
         }
@@ -203,7 +209,7 @@ public class World implements SimulationListener {
         setTile(Tile.zoneTile, tx, ty);
     }
 
-    public void calculateView(Window window) {
+    public void calculateView(NewWindow window) {
         viewX = (window.getWidth() / (scale * 2)) + 4;
         viewY = (window.getHeight() / (scale * 2)) + 4;
     }
@@ -212,17 +218,52 @@ public class World implements SimulationListener {
         return world;
     }
 
-    public Vector3f getMousePositionOnWorld(Camera camera, Window window) {
-        int cameraPosX = (int) (camera.getPosition().x / (scale * 2));
-        int cameraPosY = (int) (camera.getPosition().y / (scale * 2));
+    /**
+     * Returns the tile on which the player clicked regardless of where the camera is positioned
+     *
+     * @param camera The camera object which must be used as reference for placement
+     * @param window The window (which the player clicks onto) in which the tile must be placed
+     * @return The coordinates of the tile the player clicked onto
+     */
+    public Vector3f getMousePositionOnWorld(Camera camera, NewWindow window) {
 
-        int refX = ((-window.getWidth() / 2) + scale) / (scale * 2);
-        int refY = ((window.getHeight() / 2) - scale) / (scale * 2);
+        /*
+         * The horizontal position of the Top-left corner of the camera in the world
+         *
+         * Obtained by subtracting half of the width of the window to position of the center of the window
+         */
+        float cameraPosX = camera.getPosition().x + (window.getWidth() / 2);
 
-        int mousePositionOnWorldX =
-                (int) Math.round(-window.getMousePosition()[0] / (scale * 2)) + (cameraPosX - refX);
-        int mousePositionOnWorldY =
-                (int) Math.round(window.getMousePosition()[1] / (scale * 2)) + (cameraPosY - refY);
+        /*
+         * The vertical position of the Top-left corner of the camera in the world
+         *
+         * Obtained by subtracting half of the height of the window to position of the center of the window
+         */
+        float cameraPosY = camera.getPosition().y - (window.getHeight() / 2);
+
+        /**
+         * The horizontal coordinate of the mouse click location on the whole map
+         *
+         * <p>Obtained by adding (the camera position) to (the mouse click position relative to the
+         * window)
+         */
+        float clickPosX = (-window.getMousePosition()[0] + cameraPosX);
+
+        /**
+         * The vertical coordinate of the mouse click location on the whole map
+         *
+         * <p>Obtained by adding (the camera position) to (the mouse click position relative to the
+         * window)
+         */
+        float clickPosY = (window.getMousePosition()[1] + cameraPosY);
+
+        /** Scale coordinates to fit zoom level */
+        float scaledPosX = clickPosX / (scale * 2);
+        float scaledPosY = clickPosY / (scale * 2);
+
+        /** Round coordinates to obtain integer values */
+        int mousePositionOnWorldX = Math.round(scaledPosX);
+        int mousePositionOnWorldY = Math.round(scaledPosY);
 
         DebugLogger.print(
                 DebugType.MOUSE,
@@ -254,13 +295,19 @@ public class World implements SimulationListener {
             }
         }
 
-        for (Entity e : views.values()) {
+        // la simulation avance sur le thread du moteur : on copie son état sous verrou, puis on dessine
+        List<Entity> snapshot;
+        synchronized (simulation) {
+            syncEntities();
+            snapshot = new ArrayList<>(views.values());
+        }
+        for (Entity e : snapshot) {
             e.render(shader, cam, this);
         }
     }
 
     /** Contrôle manuel des entités (flèches), non utilisé par la boucle principale. */
-    public void update(float delta, Window window, Camera camera) {
+    public void update(float delta, NewWindow window, Camera camera) {
         List<Entity> entities = new ArrayList<Entity>(views.values());
         for (Entity e : entities) {
             e.update(delta, window, camera, this);
@@ -276,7 +323,7 @@ public class World implements SimulationListener {
     }
 
     // to avoid going out the map
-    public void correctCamera(Camera camera, Window window) {
+    public void correctCamera(Camera camera, NewWindow window) {
         Vector3f pos = camera.getPosition();
 
         int w = -width * scale * 2;
@@ -297,7 +344,7 @@ public class World implements SimulationListener {
     }
 
     /** Agrandit la carte quand une boule en sort par la droite ou par le bas. */
-    public void correctMapSize(Window window) {
+    public void correctMapSize(NewWindow window) {
         for (Ball b : simulation.getBalls()) {
             DebugLogger.print(DebugType.ENTITIES, "X : " + b.getX() + " ; Y : " + b.getY());
             if (b.getX() > width * 2) {
@@ -315,6 +362,7 @@ public class World implements SimulationListener {
         }
     }
 
+    /** repaint tiles */
     public void repaintTiles() {
         byte[] tilesBis = this.tiles;
         this.tiles = new byte[width * height];
@@ -329,6 +377,13 @@ public class World implements SimulationListener {
         }
     }
 
+    /**
+     * set a tile at a specific position
+     *
+     * @param tile tile to set
+     * @param x x position
+     * @param y y position
+     */
     public void setTile(Tile tile, int x, int y) {
         tiles[x + y * width] = tile.getId();
         if (tile.isSolid()) {
@@ -338,10 +393,18 @@ public class World implements SimulationListener {
         }
     }
 
+    /** set bounding boxes */
     private void setBoundingBoxes() {
         boudingBoxes = new AABB[width * height];
     }
 
+    /**
+     * get the tile at a specific position
+     *
+     * @param x x position
+     * @param y y position
+     * @return tile at the specific position
+     */
     public Tile getTile(int x, int y) {
         try {
             return Tile.tiles[tiles[x + y * width]];
@@ -350,6 +413,13 @@ public class World implements SimulationListener {
         }
     }
 
+    /**
+     * get the tile bounding box at a specific position
+     *
+     * @param x x position
+     * @param y y position
+     * @return tile bounding box at the specific position
+     */
     public AABB getTileBoundingBox(int x, int y) {
         try {
             return boudingBoxes[x + y * width];
@@ -358,19 +428,36 @@ public class World implements SimulationListener {
         }
     }
 
+    /**
+     * get the world scale
+     *
+     * @return world scale
+     */
     public int getScale() {
         return scale;
     }
 
-    public void setScale(int coef, Window window, Camera camera) {
+    /**
+     * set the world scale (zoom in or zoom out)
+     *
+     * @param coef coef to add to the scale
+     * @param window window
+     * @param camera camera
+     */
+    public void setScale(int coef, NewWindow window, Camera camera) {
         if (scale + coef >= 16) {
             this.scale += coef;
             this.world = new Matrix4f().setTranslation(new Vector3f());
             this.world.scale(scale);
-            camera.getPosition().set(getMousePositionOnWorld(camera, window));
+            // zoom centré sur l'écran : la caméra ne bouge plus (correctif de zoomFix)
         }
     }
 
+    /**
+     * get the entity display
+     *
+     * @return entity display
+     */
     public Entity getEntityDisplay() {
         return entity;
     }

@@ -13,11 +13,11 @@
 package application.debug;
 
 import application.shell.Console;
-import application.system.EngineCreator;
+import io.NewWindow;
 import java.util.HashMap;
 
 public class DebugLogger {
-    private static EngineCreator engine;
+    private static Thread windowThread;
     // map with debug type (as integer) and related boolean value
     public static HashMap<Integer, Boolean> typeMap = new HashMap<Integer, Boolean>();
     // copy of typeMap with string macro instead of boolean value
@@ -26,10 +26,12 @@ public class DebugLogger {
     private static String previousDebugMessage = "";
 
     public static synchronized void createGraphicEngine() {
-        if (engine == null || !engine.isAlive()) {
-            engine = new EngineCreator();
-            engine.start();
+        // une seule fenêtre à la fois
+        if (windowThread != null && windowThread.isAlive()) {
+            return;
         }
+        windowThread = new Thread(() -> new NewWindow("Society"), "window");
+        windowThread.start();
     }
 
     public static void setTypeMap() {

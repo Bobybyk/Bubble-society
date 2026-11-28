@@ -24,21 +24,28 @@ public class Animation {
     private double lastTime;
     private double fps;
 
-    public Animation(int fps, TextureLoader textureLoaded) {
+    public Animation(Texture[] textures) {
+
         this.pointer = 0;
         this.elapsedTime = 0;
         this.currentTime = 0;
         this.lastTime = Timer.getTime();
-        this.fps = 1.0 / (double) fps;
+        this.fps = 1.0 / (double) textures.length;
 
-        this.frames = textureLoaded.getTextures();
+        this.frames = textures;
         this.madeACycle = false;
     }
 
+    /** bind the current frame */
     public void bind() {
         bind(0);
     }
 
+    /**
+     * bind the current frame with a sampler
+     *
+     * @param sampler sampler
+     */
     public void bind(int sampler) {
         this.currentTime = Timer.getTime();
         this.elapsedTime += currentTime - lastTime;
@@ -60,6 +67,11 @@ public class Animation {
         frames[pointer].bind(sampler);
     }
 
+    /**
+     * tell if the animation has made a cycle
+     *
+     * @return true if made a cycle, false otherwise
+     */
     public boolean hasMadeACycle() {
         return madeACycle;
     }

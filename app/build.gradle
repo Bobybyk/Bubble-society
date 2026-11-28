@@ -11,6 +11,18 @@ plugins {
     id 'application'
 	id 'java'
     id 'com.diffplug.spotless' version '6.16.0'
+  	id 'com.github.johnrengelman.shadow' version '8.1.1'
+}
+
+sourceSets {
+	main {
+		resources {
+			srcDirs = ["src/main/resources"]
+		}
+		java {
+			srcDirs = ["src/main/java"]
+		}
+	}
 }
 
 spotless {
@@ -27,6 +39,7 @@ import org.gradle.internal.os.OperatingSystem
 
 project.ext.lwjglVersion = "3.3.0"
 project.ext.jomlVersion = "1.10.5"
+project.ext.imguiVersion = "1.86.10"
 
 switch (OperatingSystem.current()) {
 	case OperatingSystem.LINUX:
@@ -45,6 +58,12 @@ repositories {
 application {
     // Define the main class for the application.
     mainClass = 'application.Main'
+}
+
+jar {
+  manifest {
+    attributes 'Main-Class': application.mainClass
+  }
 }
 
 run {
@@ -139,4 +158,7 @@ dependencies {
 	runtimeOnly "org.lwjgl:lwjgl-yoga::$lwjglNatives"
 	runtimeOnly "org.lwjgl:lwjgl-zstd::$lwjglNatives"
 	implementation "org.joml:joml:${jomlVersion}"
+
+
+    implementation "io.github.spair:imgui-java-app:${imguiVersion}"
 }
