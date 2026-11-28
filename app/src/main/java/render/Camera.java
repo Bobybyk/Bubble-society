@@ -84,4 +84,12 @@ public class Camera {
     public Matrix4f getProjection() {
         return projection.translate(position, new Matrix4f());
     }
+
+    /**
+     * Comme {@link #getProjection()}, écrite dans {@code dest} : évite de créer une matrice à chaque
+     * appel dans les boucles de rendu.
+     */
+    public Matrix4f getProjection(Matrix4f dest) {
+        return projection.translate(position, dest);
+    }
 }

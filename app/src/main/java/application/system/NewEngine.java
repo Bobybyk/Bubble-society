@@ -4,10 +4,10 @@ import static org.lwjgl.glfw.GLFW.*;
 
 import application.debug.DebugLogger;
 import application.debug.DebugType;
+import application.debug.FrameStats;
 import io.NewWindow;
 import io.Timer;
 import java.util.Arrays;
-import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFWVidMode;
 import render.Camera;
 import simulation.Simulation;
@@ -88,29 +88,32 @@ public class NewEngine extends Thread {
                     }
                 }
 
-                // mise à jour de la mosition de la souris
-                if (window.getMousePosition()[0] <= 15) {
-                    camera.getPosition().sub(new Vector3f(-5, 0, 0));
+                // mise à jour de la mosition de la souris (lue une fois par pas)
+                int[] mouse = window.getMousePosition();
+                if (mouse[0] <= 15) {
+                    camera.getPosition().sub(-5, 0, 0);
                 }
-                if (window.getMousePosition()[1] <= 15) {
-                    camera.getPosition().sub(new Vector3f(0, 5, 0));
+                if (mouse[1] <= 15) {
+                    camera.getPosition().sub(0, 5, 0);
                 }
-                if (window.getMousePosition()[0] >= window.getWidth() - 15
-                        && window.getMousePosition()[0] <= window.getWidth() + 15) {
-                    camera.getPosition().sub(new Vector3f(5, 0, 0));
+                if (mouse[0] >= window.getWidth() - 15 && mouse[0] <= window.getWidth() + 15) {
+                    camera.getPosition().sub(5, 0, 0);
                 }
-                if (window.getMousePosition()[1] >= window.getHeight() - 15
-                        && window.getMousePosition()[1] <= window.getHeight() + 15) {
-                    camera.getPosition().sub(new Vector3f(0, -5, 0));
+                if (mouse[1] >= window.getHeight() - 15 && mouse[1] <= window.getHeight() + 15) {
+                    camera.getPosition().sub(0, -5, 0);
                 }
-                DebugLogger.print(
-                        DebugType.UIEXT,
-                        "mouse cursor position : " + Arrays.toString(window.getMousePosition()));
+                if (DebugLogger.enabled(DebugType.UIEXT)) {
+                    DebugLogger.print(
+                            DebugType.UIEXT,
+                            "mouse cursor position : " + Arrays.toString(window.getMousePosition()));
+                }
 
                 // bloque le déplacement de la caméra
                 // world.update((float)frameCap, window, camera);
                 synchronized (simulation) {
+                    long simStart = FrameStats.now();
                     simulation.step();
+                    FrameStats.add(FrameStats.SIM, simStart);
                     world.correctMapSize(window);
                 }
                 world.correctCamera(camera, window);

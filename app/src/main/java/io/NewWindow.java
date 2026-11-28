@@ -14,13 +14,14 @@ import static org.lwjgl.opengl.GL11.glViewport;
 
 import application.debug.DebugLogger;
 import application.debug.DebugType;
+import application.debug.FrameStats;
 import application.system.NewEngine;
 import assets.Assets;
 import gui.Gui;
 import imgui.app.Configuration;
 import java.nio.DoubleBuffer;
 import org.joml.Vector3f;
-import org.lwjgl.BufferUtils;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWKeyCallback;
 import org.lwjgl.glfw.GLFWScrollCallback;
@@ -68,6 +69,10 @@ public class NewWindow extends imgui.app.Window {
 
         simulation = new Simulation();
         world = new World("vanilla", camera, simulation);
+        // mesure de performance : population de départ imposée (-Dsociety.perf.spawn=150)
+        for (int i = Integer.getInteger("society.perf.spawn", 0); i > 0; i--) {
+            simulation.spawnRandom(i % 4 == 0 ? Faction.RED : Faction.BLUE);
+        }
 
         input = new Input(this.getHandle());
 
@@ -77,7 +82,9 @@ public class NewWindow extends imgui.app.Window {
 
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        GLFW.glfwSwapInterval(1 / 60);
+        // synchronisation verticale : une image par rafraîchissement de l'écran (1 / 60 valait 0 en
+        // division entière, ce qui la coupait et laissait le rendu tourner sans limite)
+        GLFW.glfwSwapInterval(1);
 
         engine = new NewEngine(world, camera, vid, this, simulation);
 
@@ -153,12 +160,13 @@ public class NewWindow extends imgui.app.Window {
     }
 
     public int[] getMousePosition() {
-        DoubleBuffer posX = BufferUtils.createDoubleBuffer(1);
-        DoubleBuffer posY = BufferUtils.createDoubleBuffer(1);
-
-        GLFW.glfwGetCursorPos(this.getHandle(), posX, posY);
-
-        return new int[] {(int) posX.get(0), (int) posY.get(0)};
+        // tampons pris sur la pile native du thread appelant (moteur ou rendu), sans allocation
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            DoubleBuffer posX = stack.mallocDouble(1);
+            DoubleBuffer posY = stack.mallocDouble(1);
+            GLFW.glfwGetCursorPos(this.getHandle(), posX, posY);
+            return new int[] {(int) posX.get(0), (int) posY.get(0)};
+        }
     }
 
     public void launch() {
@@ -213,6 +221,7 @@ public class NewWindow extends imgui.app.Window {
          * ==============================
          */
 
+        FrameStats.frame();
         world.calculateView(this);
         world.render(tiles, shader, camera);
 
@@ -227,6 +236,8 @@ public class NewWindow extends imgui.app.Window {
          * Player interface (ImGui): tools, build points, context menu
          * ====================
          */
+        long guiStart = FrameStats.now();
         gui.render();
+        FrameStats.add(FrameStats.GUI, guiStart);
     }
 }

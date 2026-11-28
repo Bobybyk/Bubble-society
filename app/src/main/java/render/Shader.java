@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.FloatBuffer;
+import java.util.HashMap;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
@@ -27,6 +28,14 @@ public class Shader {
     private int program;
     private int vertexShader; // vertices for shader
     private int fragmentShader; // colors/texture for shader
+
+    /**
+     * emplacements des uniforms déjà demandés : glGetUniformLocation coûte un aller-retour vers le
+     * pilote, et le rendu en fait des milliers par image
+     */
+    private final HashMap<String, Integer> locations = new HashMap<>();
+    /** tampon réutilisé pour envoyer les matrices, sans allouer de mémoire native à chaque appel */
+    private final FloatBuffer matrixBuffer = BufferUtils.createFloatBuffer(16);
 
     /**
      * create a shader
@@ -77,9 +86,17 @@ public class Shader {
      * @param value uniform value
      */
     public void setUniform(String name, int value) {
-        int gcLocation = glGetUniformLocation(program, name); // location in the graphic card
+        int gcLocation = location(name); // location in the graphic card
         if (gcLocation != -1) {
             glUniform1i(gcLocation, value);
+        }
+    }
+
+    /** Donne une valeur à un uniform float. */
+    public void setUniform(String name, float value) {
+        int gcLocation = location(name);
+        if (gcLocation != -1) {
+            glUniform1f(gcLocation, value);
         }
     }
 
@@ -90,7 +107,7 @@ public class Shader {
      * @param value uniform value
      */
     public void setUniform(String uniformName, Vector4f value) {
-        int gcLocation = glGetUniformLocation(program, uniformName); // location in the graphic card
+        int gcLocation = location(uniformName); // location in the graphic card
         if (gcLocation != -1) {
             glUniform4f(gcLocation, value.x, value.y, value.z, value.w);
         }
@@ -103,12 +120,21 @@ public class Shader {
      * @param value uniform value
      */
     public void setUniform(String name, Matrix4f value) {
-        int gcLocation = glGetUniformLocation(program, name); // location in the graphic card
-        FloatBuffer buffer = BufferUtils.createFloatBuffer(16); // 4*4 colums*rows of data
-        value.get(buffer);
+        int gcLocation = location(name); // location in the graphic card
         if (gcLocation != -1) {
-            glUniformMatrix4fv(gcLocation, false, buffer);
+            value.get(matrixBuffer); // 4*4 colums*rows of data
+            glUniformMatrix4fv(gcLocation, false, matrixBuffer);
         }
+    }
+
+    /** Emplacement d'un uniform, demandé au pilote une seule fois par nom. */
+    private int location(String name) {
+        Integer loc = locations.get(name);
+        if (loc == null) {
+            loc = glGetUniformLocation(program, name);
+            locations.put(name, loc);
+        }
+        return loc;
     }
 
     /** bind the shader */

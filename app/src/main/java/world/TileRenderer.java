@@ -23,6 +23,8 @@ import render.VBO;
 public class TileRenderer {
     private HashMap<String, Texture> tileTextures;
     private VBO modelTexture;
+    /** matrice de travail, réutilisée à chaque tuile (thread de rendu seulement) */
+    private final Matrix4f target = new Matrix4f();
 
     /** create a tile renderer and load all the textures */
     public TileRenderer() {
@@ -103,9 +105,21 @@ public class TileRenderer {
     /** Comme renderCell, décalée de (ox, oy) unités du monde (secousse d'un mur frappé). */
     public void renderCell(
             int x, int y, float ox, float oy, Shader shader, Matrix4f world, Camera cam) {
-        Matrix4f target = new Matrix4f();
-        cam.getProjection().mul(world, target);
-        target.translate(new Vector3f(x * 2 + ox, y * 2 + oy, 0));
+        cam.getProjection(target).mul(world);
+        target.translate(x * 2 + ox, y * 2 + oy, 0);
+        shader.setUniform("projection", target);
+        modelTexture.render();
+    }
+
+    /**
+     * Dessine en un seul carré un rectangle de tuiles, de la tuile (tx0, ty0) en haut à gauche (y
+     * vers le bas) sur w tuiles de large et h de haut. Les coordonnées de texture vont de 0 à 1 sur
+     * tout le rectangle.
+     */
+    public void renderArea(int tx0, int ty0, int w, int h, Shader shader, Matrix4f world, Camera cam) {
+        cam.getProjection(target).mul(world);
+        // la tuile (tx, ty) est centrée en (tx * 2, -ty * 2) et mesure 2 unités de côté
+        target.translate((tx0 * 2 + w - 1), -(ty0 * 2 + h - 1), 0).scale(w, h, 1);
         shader.setUniform("projection", target);
         modelTexture.render();
     }

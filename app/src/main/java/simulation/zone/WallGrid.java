@@ -13,8 +13,7 @@
 package simulation.zone;
 
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
@@ -26,21 +25,24 @@ public class WallGrid {
     /** HYPOTHÈSE : PV d'un mur neuf. Les rouges perdent autant de PV qu'ils en retirent. */
     public static final int WALL_MAX_HP = 50;
 
-    private final Map<Long, Integer> walls = new HashMap<>();
+    /** PV de chaque mur, par case ({@link Cell#of}) */
+    private final LongIntMap walls = new LongIntMap();
     private int version = 0;
 
     /** @return true si un mur a été posé (false si la tuile en portait déjà un). */
     public boolean place(int x, int y) {
-        if (walls.putIfAbsent(Cell.of(x, y), WALL_MAX_HP) != null) {
+        long c = Cell.of(x, y);
+        if (walls.containsKey(c)) {
             return false;
         }
+        walls.put(c, WALL_MAX_HP);
         version++;
         return true;
     }
 
     /** @return true si un mur a été retiré. */
     public boolean remove(int x, int y) {
-        if (walls.remove(Cell.of(x, y)) == null) {
+        if (!walls.remove(Cell.of(x, y))) {
             return false;
         }
         version++;
@@ -57,11 +59,11 @@ public class WallGrid {
 
     /** PV du mur, 0 s'il n'y a pas de mur. */
     public int hp(int x, int y) {
-        return walls.getOrDefault(Cell.of(x, y), 0);
+        return walls.get(Cell.of(x, y), 0);
     }
 
     int hp(long cell) {
-        return walls.getOrDefault(cell, 0);
+        return walls.get(cell, 0);
     }
 
     /**
@@ -71,8 +73,8 @@ public class WallGrid {
      */
     public int damage(int x, int y, int amount) {
         long c = Cell.of(x, y);
-        Integer hp = walls.get(c);
-        if (hp == null || amount <= 0) {
+        int hp = walls.get(c, 0);
+        if (hp <= 0 || amount <= 0) {
             return 0;
         }
         int dealt = Math.min(hp, amount);
@@ -90,7 +92,11 @@ public class WallGrid {
     }
 
     Set<Long> cells() {
-        return Collections.unmodifiableSet(walls.keySet());
+        Set<Long> cells = new LinkedHashSet<>();
+        for (long c : walls.keys()) {
+            cells.add(c);
+        }
+        return Collections.unmodifiableSet(cells);
     }
 
     /** Change à chaque ajout ou disparition de mur : sert à savoir s'il faut recalculer les zones. */
