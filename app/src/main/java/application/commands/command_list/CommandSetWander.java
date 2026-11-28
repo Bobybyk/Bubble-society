@@ -21,11 +21,11 @@ public class CommandSetWander extends Command {
                 }
                 if (value == 0) {
 
-                    // DebugType.gc.getGame().changeWanderMode(false);
+                    DebugType.gc.getSimulation().setWandering(false);
                     return;
                 }
                 if (value == 1) {
-                    // DebugType.gc.getGame().changeWanderMode(true);
+                    DebugType.gc.getSimulation().setWandering(true);
                     return;
                 }
             } catch (NumberFormatException e) {

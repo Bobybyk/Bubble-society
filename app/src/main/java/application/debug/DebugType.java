@@ -24,5 +24,5 @@ public class DebugType {
     public static int RESIZE = 5;
     public static int ZONE = 6;
     public static int MOUSE = 7;
-    public static NewEngine gc;
+    public static volatile NewEngine gc;
 }

@@ -4,22 +4,19 @@ import static org.lwjgl.glfw.GLFW.*;
 
 import application.debug.DebugLogger;
 import application.debug.DebugType;
-import application.system.timers.GameTimer;
-import game.Game;
 import io.NewWindow;
 import io.Timer;
 import java.util.Arrays;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFWVidMode;
 import render.Camera;
+import simulation.Simulation;
 import world.World;
 
 public class NewEngine extends Thread {
 
-    /** contient les éléments de jeu et agit sur leurs états */
-    private Game game;
-    /** bat la mesure du temps */
-    private GameTimer spawner;
+    /** état du jeu, en Java pur, avancé par pas fixes sur ce thread */
+    private Simulation simulation;
     /** contient les éléments de position et projection de la caméra */
     private Camera camera;
     /** contient les règles du jeu et s'assure de leur respect */
@@ -44,23 +41,23 @@ public class NewEngine extends Thread {
     /** nombre de frames rendues */
     private int frames;
 
-    public NewEngine(World w, Camera c, GLFWVidMode v, NewWindow win, Game g) {
+    public NewEngine(World w, Camera c, GLFWVidMode v, NewWindow win, Simulation s) {
 
         world = w;
         camera = c;
         vid = v;
-        game = g;
-
+        simulation = s;
         window = win;
-
-        spawner = new GameTimer(game);
+        setName("game-engine");
+        setDaemon(true);
     }
 
     @Override
     public void run() {
 
-        // 60fps
-        frameCap = 1.0 / 60.0;
+        DebugType.gc = this;
+        // un pas de simulation par frame logique : 60 par seconde
+        frameCap = Simulation.TICK;
 
         FrameTime = 0;
         frames = 0;
@@ -76,9 +73,6 @@ public class NewEngine extends Thread {
             FrameTime += passed;
             time = time2;
 
-            // calculs relatifs au jeu (spawn...)
-            spawner.gameProcess();
-
             // frame qui n'ont pas à être rendues
             while (unprocessed >= frameCap) {
 
@@ -86,7 +80,6 @@ public class NewEngine extends Thread {
 
                 if (window.getInput().isKeyReleased(GLFW_KEY_ESCAPE)) {
                     glfwSetWindowShouldClose(window.getHandle(), true);
-                    // DebugLogger.destroyGraphicEngine();
                 }
                 if (window.getInput().isKeyReleased(GLFW_KEY_F10)) {
                     if (world.getEntityDisplay() != null) {
@@ -102,12 +95,12 @@ public class NewEngine extends Thread {
                 if (window.getMousePosition()[1] <= 15) {
                     camera.getPosition().sub(new Vector3f(0, 5, 0));
                 }
-                if (window.getMousePosition()[0] >= vid.width() - 15
-                        && window.getMousePosition()[0] <= vid.width() + 15) {
+                if (window.getMousePosition()[0] >= window.getWidth() - 15
+                        && window.getMousePosition()[0] <= window.getWidth() + 15) {
                     camera.getPosition().sub(new Vector3f(5, 0, 0));
                 }
-                if (window.getMousePosition()[1] >= vid.height() - 15
-                        && window.getMousePosition()[0] <= vid.width() + 15) {
+                if (window.getMousePosition()[1] >= window.getHeight() - 15
+                        && window.getMousePosition()[1] <= window.getHeight() + 15) {
                     camera.getPosition().sub(new Vector3f(0, -5, 0));
                 }
                 DebugLogger.print(
@@ -116,9 +109,11 @@ public class NewEngine extends Thread {
 
                 // bloque le déplacement de la caméra
                 // world.update((float)frameCap, window, camera);
-                world.entitiesUpdate((float) frameCap, game, window);
+                synchronized (simulation) {
+                    simulation.step();
+                    world.correctMapSize(window);
+                }
                 world.correctCamera(camera, window);
-                world.correctMapSize(window);
 
                 if (FrameTime >= 1.0) {
                     FrameTime = 0;
@@ -126,6 +121,18 @@ public class NewEngine extends Thread {
                     frames = 0;
                 }
             }
+
+            // laisse respirer le processeur jusqu'au prochain pas
+            try {
+                Thread.sleep(1);
+            } catch (InterruptedException e) {
+                break;
+            }
         }
+        DebugType.gc = null;
+    }
+
+    public Simulation getSimulation() {
+        return simulation;
     }
 }

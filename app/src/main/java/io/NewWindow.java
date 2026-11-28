@@ -16,7 +16,6 @@ import application.debug.DebugLogger;
 import application.debug.DebugType;
 import application.system.NewEngine;
 import assets.Assets;
-import game.Game;
 import gui.Gui;
 import imgui.ImGui;
 import imgui.app.Configuration;
@@ -33,6 +32,8 @@ import org.lwjgl.glfw.GLFWWindowSizeCallback;
 import render.Camera;
 import render.Shader;
 import render.TextureManager;
+import simulation.Faction;
+import simulation.Simulation;
 import world.TileRenderer;
 import world.World;
 
@@ -45,7 +46,7 @@ public class NewWindow extends imgui.app.Window {
     private Camera camera;
     private TileRenderer tiles;
     private Shader shader;
-    private Game game;
+    private Simulation simulation;
     private NewEngine engine;
     private GLFWVidMode vid;
     private Gui gui;
@@ -70,9 +71,8 @@ public class NewWindow extends imgui.app.Window {
 
         shader = new Shader("shader");
 
-        world = new World("vanilla", camera);
-
-        game = new Game(world);
+        simulation = new Simulation();
+        world = new World("vanilla", camera, simulation);
 
         input = new Input(this.getHandle());
 
@@ -84,7 +84,7 @@ public class NewWindow extends imgui.app.Window {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         GLFW.glfwSwapInterval(1 / 60);
 
-        engine = new NewEngine(world, camera, vid, this, game);
+        engine = new NewEngine(world, camera, vid, this, simulation);
 
         this.launch();
     }
@@ -191,11 +191,15 @@ public class NewWindow extends imgui.app.Window {
         }
         // spawn followers
         if (this.getInput().isKeyDown(GLFW.GLFW_KEY_F)) {
-            game.spawnWorker(1);
+            synchronized (simulation) {
+                simulation.spawnRandom(Faction.BLUE);
+            }
         }
         // spawn insurgents
         if (this.getInput().isKeyDown(GLFW.GLFW_KEY_I)) {
-            game.spawnWorker(2);
+            synchronized (simulation) {
+                simulation.spawnRandom(Faction.RED);
+            }
         }
     }
 

@@ -15,7 +15,6 @@ package entity;
 import assets.Assets;
 import collision.AABB;
 import collision.Collision;
-import game.worker.Worker;
 import io.NewWindow;
 import java.util.HashMap;
 import org.joml.Matrix4f;
@@ -25,6 +24,7 @@ import org.lwjgl.glfw.GLFW;
 import render.Animation;
 import render.Camera;
 import render.Shader;
+import simulation.Ball;
 import world.World;
 
 public abstract class Entity {
@@ -65,7 +65,6 @@ public abstract class Entity {
 
     private boolean cameraOnWorker;
 
-    private Worker worker;
 
     /**
      * @param maxAnimations maximum number of animations
@@ -224,33 +223,7 @@ public abstract class Entity {
         }
     }
 
-    /**
-     * change la direction de l'entité en fonction des coordonnées données
-     *
-     * @param delta temps écoulé depuis le dernier update
-     * @param coords coordonnées de la direction à prendre
-     */
-    public void wanderUpdate(float delta, ShiftingVector coords) {
-        Vector2f movement = new Vector2f();
 
-        movement.add((int) (double) coords.getX() * delta, (int) (double) coords.getY() * delta);
-        move(movement);
-
-        casualAnimUpdate(movement);
-    }
-
-    /**
-     * change l'animation de l'entité en fonction de son mouvement
-     *
-     * @param movement
-     */
-    public void casualAnimUpdate(Vector2f movement) {
-        if (movement.x != 0 || movement.y != 0) {
-            useAnimation(ANIM_MOVE);
-        } else {
-            useAnimation(ANIM_IDLE);
-        }
-    }
 
     /** change l'animation de l'entité en fonction de son état de vie */
     public void deathUpdate() {
@@ -263,7 +236,28 @@ public abstract class Entity {
 
     /** change l'animation de l'entité en fonction de son état de conversion */
     public void conversionUpdate() {
-        useAnimation(ANIM_CONVERSION);
+        // les insurgés n'ont pas d'animation de conversion
+        if (animations[ANIM_CONVERSION] != null) {
+            useAnimation(ANIM_CONVERSION);
+        }
+    }
+
+    /**
+     * Recopie l'état d'une boule de la simulation : position et animation. C'est le seul point où la
+     * vue lit la simulation.
+     *
+     * @param ball la boule représentée par cette entité
+     */
+    public void syncWith(Ball ball) {
+        transform.pos.set((float) ball.getX(), (float) ball.getY(), 0);
+        boudingBoxes.getCenter().set(transform.pos.x, transform.pos.y);
+        if (!ball.isAlive()) {
+            deathUpdate();
+        } else if (ball.isConverting()) {
+            conversionUpdate();
+        } else {
+            useAnimation(ball.isMoving() ? ANIM_MOVE : ANIM_IDLE);
+        }
     }
 
     /**
@@ -314,7 +308,4 @@ public abstract class Entity {
         return transform;
     }
 
-    public void setWorker(Worker worker) {
-        this.worker = worker;
-    }
 }
