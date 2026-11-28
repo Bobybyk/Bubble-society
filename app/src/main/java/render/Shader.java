@@ -15,9 +15,9 @@ package render;
 import static org.lwjgl.opengl.GL20.*;
 
 import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.URL;
 import java.nio.FloatBuffer;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -28,6 +28,11 @@ public class Shader {
     private int vertexShader; // vertices for shader
     private int fragmentShader; // colors/texture for shader
 
+    /**
+     * create a shader
+     *
+     * @param filename path to the shader
+     */
     public Shader(String filename) {
         program = glCreateProgram();
 
@@ -65,6 +70,12 @@ public class Shader {
         }
     }
 
+    /**
+     * set a uniform value
+     *
+     * @param name uniform name
+     * @param value uniform value
+     */
     public void setUniform(String name, int value) {
         int gcLocation = glGetUniformLocation(program, name); // location in the graphic card
         if (gcLocation != -1) {
@@ -72,6 +83,12 @@ public class Shader {
         }
     }
 
+    /**
+     * set a uniform value
+     *
+     * @param name uniform name
+     * @param value uniform value
+     */
     public void setUniform(String uniformName, Vector4f value) {
         int gcLocation = glGetUniformLocation(program, uniformName); // location in the graphic card
         if (gcLocation != -1) {
@@ -79,6 +96,12 @@ public class Shader {
         }
     }
 
+    /**
+     * set a uniform value
+     *
+     * @param name uniform name
+     * @param value uniform value
+     */
     public void setUniform(String name, Matrix4f value) {
         int gcLocation = glGetUniformLocation(program, name); // location in the graphic card
         FloatBuffer buffer = BufferUtils.createFloatBuffer(16); // 4*4 colums*rows of data
@@ -88,16 +111,24 @@ public class Shader {
         }
     }
 
+    /** bind the shader */
     public void bind() {
         glUseProgram(program);
     }
 
+    /**
+     * format filename path
+     *
+     * @param filename name of the file
+     * @return formatted filename path
+     */
     private String readFile(String filename) {
         StringBuilder string = new StringBuilder();
         BufferedReader br;
 
         try {
-            br = new BufferedReader(new FileReader(new File("src/main/resources/shaders/" + filename)));
+            URL path = Thread.currentThread().getContextClassLoader().getResource("shaders/" + filename);
+            br = new BufferedReader(new InputStreamReader(path.openStream()));
             String line;
             while ((line = br.readLine()) != null) {
                 string.append(line);

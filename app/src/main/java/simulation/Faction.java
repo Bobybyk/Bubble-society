@@ -10,15 +10,15 @@
  * TO ALLOW ANY THIRD PARTY TO ACCESS TO THIS CREATION IN AN UNFAIR OR ABUSIVE MANNER;
  *
  */
-package application.system;
+package simulation;
 
-import application.debug.DebugType;
+/** Couleur d'une boule. Bleu = follower, rouge = insurgent. */
+public enum Faction {
+    BLUE,
+    RED;
 
-public class EngineCreator extends Thread {
-    public static VisualEngine gcEngine;
-
-    public void run() {
-        gcEngine = new VisualEngine();
-        DebugType.gc = gcEngine;
+    /** La faction vers laquelle une boule de cette faction se convertit. */
+    public Faction opposite() {
+        return this == BLUE ? RED : BLUE;
     }
 }
