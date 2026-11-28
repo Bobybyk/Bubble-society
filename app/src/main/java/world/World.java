@@ -32,6 +32,7 @@ import javax.imageio.ImageIO;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import render.BallFx;
 import render.Camera;
 import render.Shader;
 import simulation.Ball;
@@ -62,6 +63,8 @@ public class World implements SimulationListener {
 
     /** une entité graphique par boule, vivante ou morte */
     private final HashMap<Ball, Entity> views = new LinkedHashMap<>();
+    /** effets dessinés autour des boules, créé au premier rendu */
+    private BallFx fx;
 
     private Matrix4f world;
     private Entity entity;
@@ -149,6 +152,7 @@ public class World implements SimulationListener {
         DebugLogger.print(DebugType.ENTITIES, "CONVERSION " + ball);
         Entity old = views.get(ball);
         Entity converted = createView(ball);
+        converted.markConverted(ball.getFaction());
         if (old == entity) {
             entity = converted;
         }
@@ -169,9 +173,9 @@ public class World implements SimulationListener {
                         : new FollowerDisplay(transform);
         // HYPOTHÈSE : pas encore de textures vertes et jaunes, on teinte celle des bleues
         if (ball.getFaction() == Faction.GREEN) {
-            entity.setTint(0.3f, 1f, 0.35f, 1f);
+            entity.setTint(0.4f, 0.68f, 0.22f, 1f); // vert maladif
         } else if (ball.getFaction() == Faction.YELLOW) {
-            entity.setTint(1f, 0.9f, 0.2f, 1f);
+            entity.setTint(1f, 0.8f, 0.15f, 1f); // or
             transform.scale.mul(1.5f); // 1,5 fois plus grandes
         }
         return entity;
@@ -354,10 +358,25 @@ public class World implements SimulationListener {
         List<Entity> snapshot;
         synchronized (simulation) {
             syncEntities();
+            // les cadavres effacés n'ont plus besoin de vue
+            views.values().removeIf(e -> e.isGone() && e != entity);
             snapshot = new ArrayList<>(views.values());
+        }
+        if (fx == null) {
+            fx = new BallFx(); // le contexte OpenGL n'existe que sur le thread de rendu
+        }
+        for (Entity e : snapshot) {
+            e.prepareFrame(cam, this);
+        }
+        // ombres sous toutes les boules, puis les boules, puis les effets par-dessus
+        for (Entity e : snapshot) {
+            e.renderShadow(fx, cam, this);
         }
         for (Entity e : snapshot) {
             e.render(shader, cam, this);
+        }
+        for (Entity e : snapshot) {
+            e.renderOverlay(fx, cam, this);
         }
     }
 
