@@ -33,10 +33,7 @@ import javax.imageio.ImageIO;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-<<<<<<< HEAD
 import org.joml.Vector4f;
-=======
->>>>>>> origin/claude/project-thread-9cqvs1
 import render.BallFx;
 import render.Camera;
 import render.Shader;
@@ -72,7 +69,6 @@ public class World implements SimulationListener {
     private final HashMap<Ball, Entity> views = new LinkedHashMap<>();
     /** effets dessinés autour des boules, créé au premier rendu */
     private BallFx fx;
-<<<<<<< HEAD
     /** sol et murs, créé au premier rendu */
     private Shader groundShader;
     /** PV des murs (0 à 1) et type de zone des tuiles visibles, relevés sous le verrou */
@@ -87,8 +83,6 @@ public class World implements SimulationListener {
     /** durée d'un éclat orangé de coup, et de l'effondrement d'un mur */
     private static final double HIT_FLASH = 0.2;
     private static final double COLLAPSE_DURATION = 0.8;
-=======
->>>>>>> origin/claude/project-thread-9cqvs1
 
     private Matrix4f world;
     private Entity entity;
@@ -475,10 +469,7 @@ public class World implements SimulationListener {
         for (Entity e : snapshot) {
             e.prepareFrame(cam, this);
         }
-<<<<<<< HEAD
         renderCollapses(cam);
-=======
->>>>>>> origin/claude/project-thread-9cqvs1
         // ombres sous toutes les boules, puis les boules, puis les effets par-dessus
         for (Entity e : snapshot) {
             e.renderShadow(fx, cam, this);
