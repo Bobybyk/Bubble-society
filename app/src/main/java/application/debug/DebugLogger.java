@@ -25,8 +25,8 @@ public class DebugLogger {
 
     private static String previousDebugMessage = "";
 
-    public static void createGraphicEngine() {
-        if (EngineCreator.gcEngine == null) {
+    public static synchronized void createGraphicEngine() {
+        if (engine == null || !engine.isAlive()) {
             engine = new EngineCreator();
             engine.start();
         }
@@ -51,12 +51,6 @@ public class DebugLogger {
         typeMapDirectory.put(DebugType.ZONE, "ZONE");
         typeMap.put(DebugType.MOUSE, false);
         typeMapDirectory.put(DebugType.MOUSE, "ZONE");
-    }
-
-    public static void destroyGraphicEngine() {
-        engine.stop();
-        EngineCreator.gcEngine = null;
-        DebugType.gc = null;
     }
 
     // print debug message if debug type is enable

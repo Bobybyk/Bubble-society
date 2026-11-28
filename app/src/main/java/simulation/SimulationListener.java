@@ -10,11 +10,13 @@
  * TO ALLOW ANY THIRD PARTY TO ACCESS TO THIS CREATION IN AN UNFAIR OR ABUSIVE MANNER;
  *
  */
-package game.worker;
+package simulation;
 
-public class Insurgent extends Worker {
+/** Événements émis par la simulation, appelés sur le thread qui fait avancer la simulation. */
+public interface SimulationListener {
+    default void onSpawned(Ball ball) {}
 
-    public Insurgent(WorkerBuilder worker) {
-        super(worker);
-    }
+    default void onConverted(Ball ball, Faction from) {}
+
+    default void onDied(Ball ball) {}
 }
