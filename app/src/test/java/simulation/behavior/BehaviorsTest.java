@@ -200,6 +200,16 @@ class BehaviorsTest {
     }
 
     @Test
+    void yellowLeavesByTheWallNearestToTheClick() {
+        Zone home = ring(20, 20, 29, 23, ZoneType.GENERATION); // 10 x 4 tuiles
+        Ball left = sim.spawnYellow(home, 60, 20, 21);
+        Ball right = sim.spawnYellow(home, 60, 29, 22);
+        sim.step();
+        assertTrue(tileOf(left.getX()) < 20, "sortie par le mur de gauche : " + left);
+        assertTrue(tileOf(right.getX()) > 29, "sortie par le mur de droite : " + right);
+    }
+
+    @Test
     void yellowPlacedInItsZoneAttacksAnApproachingRed() {
         Zone home = ring(20, 20, 23, 23, ZoneType.GENERATION);
         Ball yellow = sim.spawnYellow(home, 60);

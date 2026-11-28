@@ -323,8 +323,16 @@ public final class Simulation {
      * Ne débite pas de points : l'achat reste à brancher sur l'économie.
      */
     public Ball spawnYellow(Zone home, int hp) {
-        double x = home.centerX() * 2;
-        double y = -home.centerY() * 2;
+        return spawnYellow(home, hp, home.centerX(), home.centerY());
+    }
+
+    /**
+     * Pose une boule jaune rattachée à une zone, sur la tuile (tx, ty) où le joueur a cliqué. Elle
+     * sort ensuite de la zone par le mur le plus proche de ce point.
+     */
+    public Ball spawnYellow(Zone home, int hp, double tx, double ty) {
+        double x = tx * 2;
+        double y = -ty * 2;
         Ball b = spawn(Faction.YELLOW, x, y, hp, 0, 1);
         behaviors.setHome(b, home);
         return b;
