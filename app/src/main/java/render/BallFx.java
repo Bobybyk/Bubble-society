@@ -14,6 +14,7 @@ public class BallFx {
     public static final int SHIELD = 2;
     public static final int WAVE = 3;
     public static final int SICK_AURA = 4;
+    public static final int DEBRIS = 5;
 
     private final Shader shader = new Shader("fx");
     private final Vector4f params = new Vector4f();
@@ -28,11 +29,17 @@ public class BallFx {
      * @param time temps en secondes, pour les effets animés
      */
     public void draw(int mode, Matrix4f projection, Vector4f color, float value, float time) {
+        draw(mode, projection, color, value, time, 0);
+    }
+
+    /** Comme draw, avec une graine pour varier les effets aléatoires (éclats). */
+    public void draw(
+            int mode, Matrix4f projection, Vector4f color, float value, float time, float seed) {
         shader.bind();
         shader.setUniform("mode", mode);
         shader.setUniform("projection", projection);
         shader.setUniform("color", color);
-        shader.setUniform("params", params.set(value, time, 0, 0));
+        shader.setUniform("params", params.set(value, time, seed, 0));
         Assets.getModel().render();
     }
 }
