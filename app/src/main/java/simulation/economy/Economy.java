@@ -41,6 +41,8 @@ public class Economy {
     public static final double STARTING_POINTS = 200;
     /** HYPOTHÈSE : prix d'un mur. */
     public static final double WALL_COST = 10;
+    /** HYPOTHÈSE : un mur retiré par le joueur rend la moitié de son prix. */
+    public static final double WALL_REFUND = WALL_COST / 2;
     /** HYPOTHÈSE : facteur entre les PV et les points produits par période. */
     public static final double PRODUCTION_FACTOR = 0.1;
     /** HYPOTHÈSE : PV rendus à chaque boule soignée par période. */
@@ -113,6 +115,73 @@ public class Economy {
         points -= WALL_COST * todo.size();
         zones.refresh();
         return todo.size();
+    }
+
+    /** Retire un mur et rend {@link #WALL_REFUND}. @return false s'il n'y avait pas de mur. */
+    public boolean sellWall(int x, int y) {
+        if (!zones.walls().remove(x, y)) {
+            return false;
+        }
+        points += WALL_REFUND;
+        zones.refresh();
+        return true;
+    }
+
+    /**
+     * Murs à poser pour un rectangle dont (x0, y0) et (x1, y1) sont deux coins opposés du contour.
+     */
+    public static List<int[]> rectangleOutline(int x0, int y0, int x1, int y1) {
+        int minX = Math.min(x0, x1);
+        int maxX = Math.max(x0, x1);
+        int minY = Math.min(y0, y1);
+        int maxY = Math.max(y0, y1);
+        List<int[]> cells = new ArrayList<>();
+        for (int x = minX; x <= maxX; x++) {
+            cells.add(new int[] {x, minY});
+            if (maxY != minY) {
+                cells.add(new int[] {x, maxY});
+            }
+        }
+        for (int y = minY + 1; y < maxY; y++) {
+            cells.add(new int[] {minX, y});
+            if (maxX != minX) {
+                cells.add(new int[] {maxX, y});
+            }
+        }
+        return cells;
+    }
+
+    /** Prix des murs qui manquent pour tracer ce contour. */
+    public double rectangleCost(int x0, int y0, int x1, int y1) {
+        int missing = 0;
+        for (int[] c : rectangleOutline(x0, y0, x1, y1)) {
+            if (!zones.walls().isWall(c[0], c[1])) {
+                missing++;
+            }
+        }
+        return missing * WALL_COST;
+    }
+
+    /**
+     * Construit une zone rectangulaire : achète les murs du contour (tout ou rien) et donne son type
+     * à la zone ainsi fermée.
+     *
+     * @return la zone créée, ou null (contour trop petit pour avoir un intérieur, ou pas assez de
+     *     points)
+     */
+    public Zone buildRectangleZone(int x0, int y0, int x1, int y1, ZoneType type) {
+        if (Math.abs(x1 - x0) < 2 || Math.abs(y1 - y0) < 2) {
+            return null;
+        }
+        if (!canAfford(rectangleCost(x0, y0, x1, y1))) {
+            return null;
+        }
+        buyWalls(rectangleOutline(x0, y0, x1, y1));
+        Zone z = zones.zoneAt(Math.min(x0, x1) + 1, Math.min(y0, y1) + 1);
+        if (z != null && type != null) {
+            zones.assignType(z, type);
+        }
+        return z;
     }
 
     /** Avance le temps de jeu ; applique une période économique toutes les PERIOD_SECONDS. */

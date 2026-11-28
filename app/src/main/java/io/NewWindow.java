@@ -17,10 +17,7 @@ import application.debug.DebugType;
 import application.system.NewEngine;
 import assets.Assets;
 import gui.Gui;
-import imgui.ImGui;
 import imgui.app.Configuration;
-import imgui.flag.ImGuiWindowFlags;
-import imgui.type.ImBoolean;
 import java.nio.DoubleBuffer;
 import org.joml.Vector3f;
 import org.lwjgl.BufferUtils;
@@ -51,8 +48,6 @@ public class NewWindow extends imgui.app.Window {
     private GLFWVidMode vid;
     private Gui gui;
 
-    private ImBoolean displayGUI = new ImBoolean(true);
-
     private Input input;
 
     public NewWindow(String title) {
@@ -78,7 +73,7 @@ public class NewWindow extends imgui.app.Window {
 
         vid = glfwGetVideoMode(glfwGetPrimaryMonitor());
 
-        gui = new Gui(this);
+        gui = new Gui(this, world, simulation, camera);
 
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -189,6 +184,13 @@ public class NewWindow extends imgui.app.Window {
         if (this.getInput().isKeyDown(GLFW.GLFW_KEY_S)) {
             camera.getPosition().sub(new Vector3f(0, -5, 0));
         }
+        // outils de construction
+        Gui.Tool[] tools = Gui.Tool.values();
+        for (int i = 0; i < tools.length; i++) {
+            if (this.getInput().isKeyPressed(GLFW.GLFW_KEY_1 + i)) {
+                gui.setTool(tools[i]);
+            }
+        }
         // spawn followers
         if (this.getInput().isKeyDown(GLFW.GLFW_KEY_F)) {
             synchronized (simulation) {
@@ -214,35 +216,17 @@ public class NewWindow extends imgui.app.Window {
         world.calculateView(this);
         world.render(tiles, shader, camera);
 
-        if (displayGUI.get()) {
-            gui.render();
-        }
-
-        this.update();
-
         /*
-         * ImGui window
-         * ====================
-         */
-        if (ImGui.begin("Display controls", ImGuiWindowFlags.None)) {
-            String title = "GUI";
-            ImGui.checkbox(title, displayGUI);
-            ImGui.setCursorPosX(ImGui.calcTextSize(title).x);
-        }
-        ImGui.end();
-
-        /*
-         * Detect inputs
+         * Detect inputs (before update(), which stores the key states for isKeyPressed)
          * =====================
          */
         this.checkInputs();
+        this.update();
 
-        /* If the click is not on an ImGui window */
-        if (!ImGui.isWindowHovered()) {
-
-            if (this.getInput().isMouseDown(GLFW.GLFW_MOUSE_BUTTON_1)) {
-                world.defineZoneBorder(world.getMousePositionOnWorld(camera, this));
-            }
-        }
+        /*
+         * Player interface (ImGui): tools, build points, context menu
+         * ====================
+         */
+        gui.render();
     }
 }

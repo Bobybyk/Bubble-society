@@ -139,4 +139,39 @@ class EconomyTest {
         assertEquals(before, e.points(), 1e-9);
         assertEquals(44, r.hp);
     }
+
+    @Test
+    void sellWallRefundsHalfAndOpensZone() {
+        ZoneManager m = new ZoneManager(new WallGrid());
+        Economy e = new Economy(m, 1000);
+        e.buyWalls(ring(0, 0, 0, 0));
+        double before = e.points();
+        assertTrue(e.sellWall(1, 0));
+        assertFalse(e.sellWall(1, 0));
+        assertEquals(before + Economy.WALL_REFUND, e.points(), 1e-9);
+        assertTrue(m.zones().isEmpty());
+    }
+
+    @Test
+    void rectangleZoneIsBuiltWithItsType() {
+        ZoneManager m = new ZoneManager(new WallGrid());
+        Economy e = new Economy(m, 1000);
+        assertEquals(20 * Economy.WALL_COST, e.rectangleCost(5, 5, 0, 0), 1e-9);
+        Zone z = e.buildRectangleZone(5, 5, 0, 0, ZoneType.REGENERATION);
+        assertNotNull(z);
+        assertEquals(16, z.size());
+        assertEquals(ZoneType.REGENERATION, z.getType());
+        assertEquals(1000 - 20 * Economy.WALL_COST, e.points(), 1e-9);
+        // contour trop fin : pas d'intérieur, rien n'est acheté
+        assertNull(e.buildRectangleZone(10, 0, 11, 5, ZoneType.GENERATION));
+        assertEquals(1000 - 20 * Economy.WALL_COST, e.points(), 1e-9);
+    }
+
+    @Test
+    void rectangleZoneRefusedWithoutPoints() {
+        ZoneManager m = new ZoneManager(new WallGrid());
+        Economy e = new Economy(m, 50);
+        assertNull(e.buildRectangleZone(0, 0, 4, 4, ZoneType.GENERATION));
+        assertEquals(0, m.walls().count());
+    }
 }

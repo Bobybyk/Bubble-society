@@ -195,25 +195,61 @@ public class World implements SimulationListener {
         return t != null && t.isSolid() && t != Tile.zoneTile;
     }
 
-    private boolean wallStillStanding(int tx, int ty) {
-        synchronized (simulation) {
-            return simulation.getWalls().isWall(tx, ty);
-        }
+    public int getMapWidth() {
+        return width;
     }
 
-    public void defineZoneBorder(Vector3f pos) {
-        int tx = (int) -(pos.x);
-        int ty = (int) (pos.y);
-        if (tx < 0 || ty < 0 || tx >= width || ty >= height) {
-            return;
-        }
-        // achat d'un mur avec les points de construction (la simulation tourne sur un autre thread)
+    public int getMapHeight() {
+        return height;
+    }
+
+    /** @return true si la tuile est sur la carte chargée (seule zone où l'on peut construire). */
+    public boolean isInside(int tx, int ty) {
+        return tx >= 0 && ty >= 0 && tx < width && ty < height;
+    }
+
+    /**
+     * Tuile sous un point de l'écran (pixels depuis le coin haut gauche de la fenêtre).
+     *
+     * <p>La tuile (tx, ty) est dessinée centrée en (tx * 2, -ty * 2) unités du monde, soit (tx * 2 *
+     * scale, -ty * 2 * scale) pixels, décalés de la position de la caméra.
+     */
+    public int[] tileAtScreen(float mx, float my, Camera camera, NewWindow window) {
+        float px = mx - window.getWidth() / 2f - camera.getPosition().x;
+        float py = my - window.getHeight() / 2f + camera.getPosition().y;
+        return new int[] {Math.round(px / (scale * 2f)), Math.round(py / (scale * 2f))};
+    }
+
+    /** Coin haut gauche d'une tuile à l'écran, en pixels. Inverse de {@link #tileAtScreen}. */
+    public float[] tileToScreen(int tx, int ty, Camera camera, NewWindow window) {
+        float cx = tx * scale * 2f + window.getWidth() / 2f + camera.getPosition().x;
+        float cy = ty * scale * 2f + window.getHeight() / 2f - camera.getPosition().y;
+        return new float[] {cx - scale, cy - scale};
+    }
+
+    /** Taille d'une tuile à l'écran, en pixels. */
+    public float tileScreenSize() {
+        return scale * 2f;
+    }
+
+    /** Met les tuiles de mur visibles en accord avec les murs de la simulation (achat, destruction). */
+    private void syncWallTiles(int posX, int posY) {
         synchronized (simulation) {
-            if (simulation.getEconomy().buyWall(tx, ty)) {
-                setTile(Tile.zoneTile, tx, ty);
-                DebugLogger.print(
-                        DebugType.ZONE,
-                        "wall bought, points left: " + (int) simulation.getEconomy().points());
+            for (int i = 0; i < viewX; i++) {
+                for (int j = 0; j < viewY; j++) {
+                    int tx = i - posX - (viewX / 2) + 1;
+                    int ty = j + posY - (viewY / 2);
+                    if (!isInside(tx, ty)) {
+                        continue;
+                    }
+                    boolean wall = simulation.getWalls().isWall(tx, ty);
+                    Tile t = getTile(tx, ty);
+                    if (wall && t != Tile.zoneTile) {
+                        setTile(Tile.zoneTile, tx, ty);
+                    } else if (!wall && t == Tile.zoneTile) {
+                        setTile(Tile.backgroundTile, tx, ty);
+                    }
+                }
             }
         }
     }
@@ -294,16 +330,12 @@ public class World implements SimulationListener {
         int posX = (int) cam.getPosition().x / (scale * 2);
         int posY = (int) cam.getPosition().y / (scale * 2);
 
+        syncWallTiles(posX, posY);
         for (int i = 0; i < viewX; i++) {
             for (int j = 0; j < viewY; j++) {
                 int tx = i - posX - (viewX / 2) + 1;
                 int ty = j + posY - (viewY / 2);
                 Tile t = getTile(tx, ty);
-                if (t == Tile.zoneTile && !wallStillStanding(tx, ty)) {
-                    // mur détruit par les rouges
-                    setTile(Tile.backgroundTile, tx, ty);
-                    t = Tile.backgroundTile;
-                }
                 if (t != null) {
                     render.renderTile(
                             t, i - posX - (viewX / 2) + 1, -j - posY + (viewY / 2), shader, world, cam);
