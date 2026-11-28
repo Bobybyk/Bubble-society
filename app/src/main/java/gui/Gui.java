@@ -401,7 +401,8 @@ public class Gui {
         ImDrawList draw = ImGui.getBackgroundDrawList();
         float size = world.tileScreenSize();
         for (Zone z : simulation.getZoneManager().zones()) {
-            int color = typeColor(z.getType(), 0.18f);
+            // le sol des zones est déjà dessiné dans leur couleur : ici, juste un léger rappel
+            int color = typeColor(z.getType(), 0.07f);
             for (long c : z.interiorCells()) {
                 float[] p = world.tileToScreen(Cell.x(c), Cell.y(c), camera, window);
                 if (onScreen(p, size)) {

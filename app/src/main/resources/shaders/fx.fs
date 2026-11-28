@@ -2,11 +2,11 @@
 
 // Effets procéduraux dessinés autour des boules (aucune texture) :
 // 0 = ombre portée, 1 = anneau de PV, 2 = bouclier des jaunes, 3 = onde (naissance, mort,
-// conversion), 4 = halo maladif des vertes
+// conversion), 4 = halo maladif des vertes, 5 = éclats d'un mur qui s'effondre
 uniform int mode;
 // couleur de l'effet, a = opacité
 uniform vec4 color;
-// x = valeur (PV restants, avancement de l'onde), y = temps en secondes
+// x = valeur (PV restants, avancement de l'onde), y = temps en secondes, z = graine
 uniform vec4 params;
 
 varying vec2 tex_coords;
@@ -51,6 +51,29 @@ void main() {
             vec2 c = vec2(sin(fi * 2.4 + params.x * 6.28) * 0.55, -0.3 + t * 1.2);
             float b = 1.0 - smoothstep(0.05, 0.09, length(p - c));
             a = max(a, b * (1.0 - t));
+        }
+    }
+    else if (mode == 5) {
+        // éclats carrés qui partent du centre en tournant, plus un nuage de poussière
+        float r = params.x;
+        float fade = 1.0 - r;
+        a = (1.0 - smoothstep(0.0, 0.6 + 0.4 * r, d)) * 0.5 * fade * fade;
+        rgb = vec3(0.62, 0.63, 0.65);
+        for (int i = 0; i < 9; i++) {
+            float fi = float(i);
+            float h1 = fract(sin((fi + params.z) * 12.9898) * 43758.5453);
+            float h2 = fract(sin((fi + params.z) * 78.233) * 43758.5453);
+            float ang = 6.2832 * (fi / 9.0 + 0.1 * h1);
+            vec2 dir = vec2(cos(ang), sin(ang));
+            vec2 c = dir * (0.12 + 0.75 * (1.0 - (1.0 - r) * (1.0 - r)) * (0.6 + 0.4 * h2));
+            float rot = (h1 - 0.5) * 10.0 * r;
+            vec2 q = p - c;
+            q = vec2(cos(rot) * q.x - sin(rot) * q.y, sin(rot) * q.x + cos(rot) * q.y);
+            float size = (0.09 + 0.07 * h2) * (1.0 - 0.6 * r);
+            if (max(abs(q.x), abs(q.y)) < size) {
+                rgb = mix(vec3(0.30, 0.31, 0.33), vec3(0.55, 0.56, 0.58), h2);
+                a = fade;
+            }
         }
     }
     gl_FragColor = vec4(rgb, a * color.a);

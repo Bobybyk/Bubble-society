@@ -20,6 +20,7 @@ import entity.FollowerDisplay;
 import entity.InsurgentDisplay;
 import entity.Transform;
 import io.NewWindow;
+import io.Timer;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URL;
@@ -32,6 +33,7 @@ import javax.imageio.ImageIO;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import render.BallFx;
 import render.Camera;
 import render.Shader;
@@ -39,6 +41,8 @@ import simulation.Ball;
 import simulation.Faction;
 import simulation.Simulation;
 import simulation.SimulationListener;
+import simulation.zone.WallGrid;
+import simulation.zone.ZoneType;
 
 /**
  * Vue du monde : carte de tuiles, caméra et entités affichées. L'état des boules vit dans {@link
@@ -65,6 +69,20 @@ public class World implements SimulationListener {
     private final HashMap<Ball, Entity> views = new LinkedHashMap<>();
     /** effets dessinés autour des boules, créé au premier rendu */
     private BallFx fx;
+    /** sol et murs, créé au premier rendu */
+    private Shader groundShader;
+    /** PV des murs (0 à 1) et type de zone des tuiles visibles, relevés sous le verrou */
+    private float[] cellHp;
+    private ZoneType[] cellZone;
+    /** PV des murs vus à l'image précédente, pour repérer les coups et les effondrements */
+    private final HashMap<Long, Integer> wallHp = new HashMap<>();
+    /** moment du dernier coup reçu par chaque mur */
+    private final HashMap<Long, Double> wallHit = new HashMap<>();
+    /** murs effondrés dont les éclats volent encore : {x, y, moment} */
+    private final List<double[]> collapses = new ArrayList<>();
+    /** durée d'un éclat orangé de coup, et de l'effondrement d'un mur */
+    private static final double HIT_FLASH = 0.2;
+    private static final double COLLAPSE_DURATION = 0.8;
 
     private Matrix4f world;
     private Entity entity;
@@ -243,13 +261,42 @@ public class World implements SimulationListener {
         return scale * 2f;
     }
 
-    /** Met les tuiles de mur visibles en accord avec les murs de la simulation (achat, destruction). */
+    /** Éclats et poussière des murs qui viennent de tomber. */
+    private void renderCollapses(Camera cam) {
+        double now = Timer.getTime();
+        Vector4f color = new Vector4f(1, 1, 1, 1);
+        for (java.util.Iterator<double[]> it = collapses.iterator(); it.hasNext(); ) {
+            double[] c = it.next();
+            float r = (float) ((now - c[2]) / COLLAPSE_DURATION);
+            if (r >= 1) {
+                it.remove();
+                continue;
+            }
+            Matrix4f m = cam.getProjection().mul(world);
+            m.translate((float) c[0] * 2, (float) -c[1] * 2, 0).scale(3.2f);
+            fx.draw(BallFx.DEBRIS, m, color, r, (float) now, (float) (c[0] * 13 + c[1] * 7));
+        }
+    }
+
+    /**
+     * Met les tuiles de mur visibles en accord avec les murs de la simulation (achat, destruction), et
+     * relève pour le rendu les PV des murs et le type de zone de chaque tuile visible.
+     */
     private void syncWallTiles(int posX, int posY) {
+        double now = Timer.getTime();
+        int n = viewX * viewY;
+        if (cellHp == null || cellHp.length != n) {
+            cellHp = new float[n];
+            cellZone = new ZoneType[n];
+        }
         synchronized (simulation) {
             for (int i = 0; i < viewX; i++) {
                 for (int j = 0; j < viewY; j++) {
                     int tx = i - posX - (viewX / 2) + 1;
                     int ty = j + posY - (viewY / 2);
+                    int k = i + j * viewX;
+                    cellHp[k] = 0;
+                    cellZone[k] = null;
                     if (!isInside(tx, ty)) {
                         continue;
                     }
@@ -260,8 +307,43 @@ public class World implements SimulationListener {
                     } else if (!wall && t == Tile.zoneTile) {
                         setTile(Tile.backgroundTile, tx, ty);
                     }
+                    long key = ((long) tx << 32) ^ (ty & 0xffffffffL);
+                    if (wall) {
+                        int hp = simulation.getWalls().hp(tx, ty);
+                        Integer before = wallHp.put(key, hp);
+                        if (before != null && hp < before) {
+                            wallHit.put(key, now);
+                        }
+                        cellHp[k] = hp / (float) WallGrid.WALL_MAX_HP;
+                    } else {
+                        if (wallHp.remove(key) != null) {
+                            // le mur vient de tomber : éclats et poussière
+                            wallHit.remove(key);
+                            collapses.add(new double[] {tx, ty, now});
+                        }
+                        simulation.zone.Zone z = simulation.getZoneManager().zoneAt(tx, ty);
+                        cellZone[k] = z == null ? null : z.getType();
+                    }
                 }
             }
+        }
+    }
+
+    /** Couleur du sol d'une zone selon son type (mêmes teintes que la surimpression de l'interface). */
+    private static Vector4f zoneColor(ZoneType t, Vector4f out) {
+        if (t == null) {
+            return out.set(0, 0, 0, 0);
+        }
+        switch (t) {
+            case GENERATION:
+                return out.set(0.35f, 0.6f, 1f, 1f);
+            case REGENERATION:
+                return out.set(0.4f, 0.85f, 0.45f, 1f);
+            case YELLOW:
+                return out.set(1f, 0.85f, 0.3f, 1f);
+            case RED_GENERATION:
+            default:
+                return out.set(0.95f, 0.35f, 0.3f, 1f);
         }
     }
 
@@ -342,14 +424,33 @@ public class World implements SimulationListener {
         int posY = (int) cam.getPosition().y / (scale * 2);
 
         syncWallTiles(posX, posY);
+        if (groundShader == null) {
+            groundShader = new Shader("ground"); // le contexte OpenGL n'existe que sur ce thread
+        }
+        groundShader.bind();
+        double now = Timer.getTime();
+        Vector4f cellUniform = new Vector4f();
+        Vector4f zoneUniform = new Vector4f();
+        Vector4f hitUniform = new Vector4f();
         for (int i = 0; i < viewX; i++) {
             for (int j = 0; j < viewY; j++) {
                 int tx = i - posX - (viewX / 2) + 1;
                 int ty = j + posY - (viewY / 2);
                 Tile t = getTile(tx, ty);
                 if (t != null) {
-                    render.renderTile(
-                            t, i - posX - (viewX / 2) + 1, -j - posY + (viewY / 2), shader, world, cam);
+                    int k = i + j * viewX;
+                    boolean wall = t == Tile.zoneTile;
+                    groundShader.setUniform("cell", cellUniform.set(tx, ty, wall ? 1 : 0, cellHp[k]));
+                    float flash = 0;
+                    if (wall) {
+                        Double h = wallHit.get(((long) tx << 32) ^ (ty & 0xffffffffL));
+                        if (h != null) {
+                            flash = (float) Math.max(0, 1 - (now - h) / HIT_FLASH);
+                        }
+                    }
+                    groundShader.setUniform("hit", hitUniform.set(flash, 0, 0, 0));
+                    groundShader.setUniform("zone", zoneColor(wall ? null : cellZone[k], zoneUniform));
+                    render.renderCell(tx, -ty, groundShader, world, cam);
                 }
             }
         }
@@ -368,6 +469,7 @@ public class World implements SimulationListener {
         for (Entity e : snapshot) {
             e.prepareFrame(cam, this);
         }
+        renderCollapses(cam);
         // ombres sous toutes les boules, puis les boules, puis les effets par-dessus
         for (Entity e : snapshot) {
             e.renderShadow(fx, cam, this);
