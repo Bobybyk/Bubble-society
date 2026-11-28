@@ -15,6 +15,7 @@ public class BallFx {
     public static final int WAVE = 3;
     public static final int SICK_AURA = 4;
     public static final int DEBRIS = 5;
+    public static final int SPARKS = 6;
 
     private final Shader shader = new Shader("fx");
     private final Vector4f params = new Vector4f();

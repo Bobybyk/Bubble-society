@@ -97,9 +97,15 @@ public class TileRenderer {
      * @param y position y de rendu
      */
     public void renderCell(int x, int y, Shader shader, Matrix4f world, Camera cam) {
+        renderCell(x, y, 0, 0, shader, world, cam);
+    }
+
+    /** Comme renderCell, décalée de (ox, oy) unités du monde (secousse d'un mur frappé). */
+    public void renderCell(
+            int x, int y, float ox, float oy, Shader shader, Matrix4f world, Camera cam) {
         Matrix4f target = new Matrix4f();
         cam.getProjection().mul(world, target);
-        target.translate(new Vector3f(x * 2, y * 2, 0));
+        target.translate(new Vector3f(x * 2 + ox, y * 2 + oy, 0));
         shader.setUniform("projection", target);
         modelTexture.render();
     }
