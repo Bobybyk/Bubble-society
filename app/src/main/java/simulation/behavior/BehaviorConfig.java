@@ -56,10 +56,17 @@ public final class BehaviorConfig {
     /**
      * HYPOTHÈSE : rouges nécessaires au contact pour convertir une zone de régénération ou détruire
      * une zone jaune = max(2, taille / ce diviseur). Une seule suffit pour une zone de génération.
+     * Avec 24, une zone de 72 tuiles demande 3 rouges (il en fallait 9 avec 8, ce qui n'arrivait
+     * presque jamais en jeu).
      */
-    public static int RED_SIEGE_TILES_PER_ATTACKER = 8;
+    public static int RED_SIEGE_TILES_PER_ATTACKER = 24;
     /** HYPOTHÈSE : distance (tuiles) à leur zone au-delà de laquelle les jaunes rentrent. */
     public static double YELLOW_LEASH_TILES = 12;
+    /**
+     * HYPOTHÈSE : sans rouge à chasser, une jaune patrouille à au plus cette distance (tuiles) des
+     * murs de sa zone.
+     */
+    public static double YELLOW_PATROL_TILES = 3;
 
     // --- Changements de couleur ---
     /** HYPOTHÈSE : sous ce seuil, une verte ou une jaune est « basse ». */
@@ -88,6 +95,10 @@ public final class BehaviorConfig {
 
     static double interaction() {
         return INTERACTION_TILES * TILE;
+    }
+
+    static double patrol() {
+        return YELLOW_PATROL_TILES * TILE;
     }
 
     static double leash() {

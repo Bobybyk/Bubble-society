@@ -316,6 +316,22 @@ public final class Behaviors {
         return true;
     }
 
+    /**
+     * Une boule posée à l'intérieur d'une zone sans y avoir été admise (une jaune achetée par le
+     * joueur, posée au centre de sa zone) serait enfermée par les murs : on la sort par-dessus le mur
+     * le plus proche.
+     *
+     * @return true si la boule a été sortie
+     */
+    boolean escapeIfEnclosed(Ball b) {
+        Zone z = act.zones().zoneAt(tileX(b.getX()), tileY(b.getY()));
+        if (z == null || act.zones().zoneOf(b) == z) {
+            return false;
+        }
+        putOutside(b, z);
+        return true;
+    }
+
     /** Sort de la zone par-dessus le mur le plus proche. */
     void leaveZone(Ball b) {
         Zone z = act.zones().zoneOf(b);

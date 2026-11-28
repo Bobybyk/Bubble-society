@@ -184,6 +184,73 @@ class BehaviorsTest {
     }
 
     @Test
+    void yellowPlacedInItsZoneGuardsItFromOutside() {
+        Zone home = ring(20, 20, 23, 23, ZoneType.GENERATION);
+        Ball yellow = sim.spawnYellow(home, 60);
+        sim.step();
+        assertNull(sim.getZoneManager().zoneAt(tileOf(yellow.getX()), tileOf(-yellow.getY())),
+                "la jaune ne doit pas rester enfermée : " + yellow);
+        for (int i = 0; i < 30 * Simulation.TICKS_PER_SECOND; i++) {
+            sim.step();
+            assertNull(yellow.getWallZone(), "une jaune remise ne rentre pas dans une zone de génération");
+        }
+        assertTrue(
+                distToWalls(yellow, home) <= BehaviorConfig.patrol() + 4,
+                "la jaune patrouille près des murs : " + distToWalls(yellow, home));
+    }
+
+    @Test
+    void yellowLeavesByTheWallNearestToTheClick() {
+        Zone home = ring(20, 20, 29, 23, ZoneType.GENERATION); // 10 x 4 tuiles
+        Ball left = sim.spawnYellow(home, 60, 20, 21);
+        Ball right = sim.spawnYellow(home, 60, 29, 22);
+        sim.step();
+        assertTrue(tileOf(left.getX()) < 20, "sortie par le mur de gauche : " + left);
+        assertTrue(tileOf(right.getX()) > 29, "sortie par le mur de droite : " + right);
+    }
+
+    @Test
+    void yellowPlacedInItsZoneAttacksAnApproachingRed() {
+        Zone home = ring(20, 20, 23, 23, ZoneType.GENERATION);
+        Ball yellow = sim.spawnYellow(home, 60);
+        Ball red = onTile(Faction.RED, 14, 21, 30);
+        seconds(15);
+        assertTrue(red.getHp() < 30 || !red.isAlive(), "la jaune sort et frappe la rouge : " + red);
+        assertNull(yellow.getWallZone());
+    }
+
+    @Test
+    void threeRedsConvertALargeRegenerationZone() {
+        Zone regen = ring(10, 10, 21, 15, ZoneType.REGENERATION); // 72 tuiles : 3 rouges
+        onTile(Faction.RED, 6, 11, 100);
+        onTile(Faction.RED, 6, 12, 100);
+        onTile(Faction.RED, 6, 13, 100);
+        seconds(40);
+        assertEquals(ZoneType.RED_GENERATION, zone(regen.id()).getType());
+    }
+
+    @Test
+    void redGoesForTheNearbyWallRatherThanAFarBlue() {
+        ring(10, 10, 11, 11, ZoneType.GENERATION);
+        Ball red = onTile(Faction.RED, 7, 10, 100); // 2 tuiles du mur
+        onTile(Faction.BLUE, 7, 4, 100); // 6 tuiles de la rouge
+        sim.step();
+        assertEquals(BallState.ATTACK_ZONE, red.getMind().state());
+    }
+
+    private static int tileOf(double v) {
+        return (int) Math.floor(v / 2 + 0.5);
+    }
+
+    private static double distToWalls(Ball b, Zone z) {
+        double best = Double.MAX_VALUE;
+        for (long c : z.borderCells()) {
+            best = Math.min(best, Math.hypot(b.getX() - 2 * Cell.x(c), b.getY() + 2 * Cell.y(c)));
+        }
+        return best;
+    }
+
+    @Test
     void singleRedOpensGenerationZone() {
         ring(10, 10, 11, 11, ZoneType.GENERATION);
         Ball red = onTile(Faction.RED, 5, 10, 100);

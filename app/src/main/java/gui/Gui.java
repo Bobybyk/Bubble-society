@@ -270,7 +270,7 @@ public class Gui {
         if (z == null) {
             lastMessage = "Cliquez à l'intérieur d'une zone pour y rattacher une jaune.";
         } else if (simulation.getEconomy().spend(Economy.YELLOW_COST)) {
-            simulation.spawnYellow(z, YELLOW_HP);
+            simulation.spawnYellow(z, YELLOW_HP, x, y); // sort par le mur le plus proche du clic
             lastMessage = String.format("Boule jaune posée (%.0f points).", Economy.YELLOW_COST);
         } else {
             lastMessage = String.format("Pas assez de points (il en faut %.0f).", Economy.YELLOW_COST);

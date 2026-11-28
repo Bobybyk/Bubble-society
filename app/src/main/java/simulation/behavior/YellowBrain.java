@@ -30,6 +30,10 @@ final class YellowBrain {
             w.setHome(b, w.nearestVisibleZone(b, z -> z.getType() == ZoneType.YELLOW));
         }
         Zone home = w.homeZone(b);
+        if (m.state != BallState.IN_ZONE && w.escapeIfEnclosed(b)) {
+            // posée au centre de sa zone : elle monte la garde dehors
+            return;
+        }
         boolean canHeal = home != null && home.getType() == ZoneType.YELLOW;
 
         if (m.state == BallState.IN_ZONE) {
@@ -88,6 +92,11 @@ final class YellowBrain {
         if (red != null) {
             w.goAttack(b, red);
             w.chase(b);
+            return;
+        }
+        // patrouille : reste près des murs de sa zone
+        if (w.distToHome(b) > BehaviorConfig.patrol()) {
+            w.moveTowardHome(b);
             return;
         }
         w.wander(b);
