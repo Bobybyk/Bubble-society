@@ -61,17 +61,19 @@ final class RedBrain {
         }
 
         Ball prey = w.nearestPrey(b, Faction.BLUE, Faction.GREEN);
+        Zone target = w.nearestVisibleZone(b, RedBrain::isRedTarget);
+        // HYPOTHÈSE : une zone plus proche que la proie la plus proche passe avant elle ; sinon les
+        // bleues qui errent autour des zones détournaient les rouges des murs en permanence
+        if (target != null && (prey == null || w.distToZone(b, target) < Behaviors.dist(b, prey))) {
+            w.goSiege(b, target);
+            w.warnAllies(b, ally -> w.goSiege(ally, target));
+            w.siege(b);
+            return;
+        }
         if (prey != null) {
             w.goAttack(b, prey);
             w.warnAllies(b, ally -> w.goAttack(ally, prey));
             w.chase(b);
-            return;
-        }
-        Zone target = w.nearestVisibleZone(b, RedBrain::isRedTarget);
-        if (target != null) {
-            w.goSiege(b, target);
-            w.warnAllies(b, ally -> w.goSiege(ally, target));
-            w.siege(b);
             return;
         }
         if (b.getHp() < BehaviorConfig.HIGH_HP) {
