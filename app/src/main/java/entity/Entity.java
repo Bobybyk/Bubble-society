@@ -20,6 +20,7 @@ import java.util.HashMap;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.glfw.GLFW;
 import render.Animation;
 import render.Camera;
@@ -277,6 +278,14 @@ public abstract class Entity {
      * @param camera camera to use
      * @param world world to use
      */
+    private static final Vector4f NO_TINT = new Vector4f(0, 0, 0, 0);
+    private final Vector4f tint = new Vector4f(NO_TINT);
+
+    /** Teinte la texture (boules vertes et jaunes, qui réutilisent la texture des bleues). */
+    public void setTint(float r, float g, float b, float strength) {
+        tint.set(r, g, b, strength);
+    }
+
     public void render(Shader shader, Camera camera, World world) {
         Matrix4f target = camera.getProjection();
         target.mul(world.getWorldMatrix4f());
@@ -284,7 +293,10 @@ public abstract class Entity {
         shader.setUniform("sampler", 0);
         shader.setUniform("projection", transform.getProjection(target));
         animations[useAnimation].bind(0);
+        shader.setUniform("tint", tint);
         Assets.getModel().render();
+        // le shader est partagé avec les tuiles : on remet la teinte à zéro
+        shader.setUniform("tint", NO_TINT);
     }
 
     /**

@@ -82,6 +82,18 @@ public class Economy {
         return points >= cost;
     }
 
+    /** HYPOTHÈSE : prix d'une boule jaune posée par le joueur. */
+    public static final double YELLOW_COST = 50;
+
+    /** Débite des points s'il y en a assez. @return false si refusé. */
+    public boolean spend(double cost) {
+        if (cost < 0 || !canAfford(cost)) {
+            return false;
+        }
+        points -= cost;
+        return true;
+    }
+
     /** Pose un mur s'il y a assez de points. @return false si refusé (pas assez, ou déjà un mur). */
     public boolean buyWall(int x, int y) {
         if (!canAfford(WALL_COST) || zones.walls().isWall(x, y)) {
