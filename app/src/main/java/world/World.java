@@ -36,7 +36,6 @@ import render.Camera;
 import render.Shader;
 import simulation.Ball;
 import simulation.Faction;
-import simulation.RectZone;
 import simulation.Simulation;
 import simulation.SimulationListener;
 
@@ -94,10 +93,6 @@ public class World implements SimulationListener {
             this.boudingBoxes = new AABB[width * height];
 
             // bornes des murs de la carte, en coordonnées de tuiles
-            int minTx = Integer.MAX_VALUE;
-            int maxTx = Integer.MIN_VALUE;
-            int minTy = Integer.MAX_VALUE;
-            int maxTy = Integer.MIN_VALUE;
 
             // level loader
             for (int y = 0; y < height; y++) {
@@ -111,11 +106,9 @@ public class World implements SimulationListener {
                     Tile t = red < Tile.tiles.length ? Tile.tiles[red] : null;
                     if (t != null) {
                         setTile(t, x, y);
-                        if (t.isSolid()) {
-                            minTx = Math.min(minTx, x);
-                            maxTx = Math.max(maxTx, x);
-                            minTy = Math.min(minTy, y);
-                            maxTy = Math.max(maxTy, y);
+                        if (t == Tile.zoneTile) {
+                            // murs du niveau : offerts, gérés par la simulation
+                            simulation.getWalls().place(x, y);
                         }
                     }
                     if (entityAlpha > 0) {
@@ -133,10 +126,11 @@ public class World implements SimulationListener {
                     }
                 }
             }
-            if (minTx <= maxTx) {
-                RectZone zone = RectZone.fromTiles(minTx, maxTx, minTy, maxTy);
-                simulation.addZone(zone);
-                DebugLogger.print(DebugType.ZONE, "new Zone Created : " + zone);
+            simulation.getZoneManager().refresh();
+            for (simulation.zone.Zone zone : simulation.getZoneManager().zones()) {
+                DebugLogger.print(
+                        DebugType.ZONE,
+                        "new Zone Created : " + zone.size() + " tiles, capacity " + zone.capacity());
             }
         } catch (IOException e) {
             e.printStackTrace();
@@ -197,16 +191,67 @@ public class World implements SimulationListener {
             return false;
         }
         Tile t = Tile.tiles[tiles[tx + ty * width]];
-        return t != null && t.isSolid();
+        // les murs de zone sont dans simulation.getWalls(), qui sait quand ils sont détruits
+        return t != null && t.isSolid() && t != Tile.zoneTile;
     }
 
-    public void defineZoneBorder(Vector3f pos) {
-        int tx = (int) -(pos.x);
-        int ty = (int) (pos.y);
-        if (tx < 0 || ty < 0 || tx >= width || ty >= height) {
-            return;
+    public int getMapWidth() {
+        return width;
+    }
+
+    public int getMapHeight() {
+        return height;
+    }
+
+    /** @return true si la tuile est sur la carte chargée (seule zone où l'on peut construire). */
+    public boolean isInside(int tx, int ty) {
+        return tx >= 0 && ty >= 0 && tx < width && ty < height;
+    }
+
+    /**
+     * Tuile sous un point de l'écran (pixels depuis le coin haut gauche de la fenêtre).
+     *
+     * <p>La tuile (tx, ty) est dessinée centrée en (tx * 2, -ty * 2) unités du monde, soit (tx * 2 *
+     * scale, -ty * 2 * scale) pixels, décalés de la position de la caméra.
+     */
+    public int[] tileAtScreen(float mx, float my, Camera camera, NewWindow window) {
+        float px = mx - window.getWidth() / 2f - camera.getPosition().x;
+        float py = my - window.getHeight() / 2f + camera.getPosition().y;
+        return new int[] {Math.round(px / (scale * 2f)), Math.round(py / (scale * 2f))};
+    }
+
+    /** Coin haut gauche d'une tuile à l'écran, en pixels. Inverse de {@link #tileAtScreen}. */
+    public float[] tileToScreen(int tx, int ty, Camera camera, NewWindow window) {
+        float cx = tx * scale * 2f + window.getWidth() / 2f + camera.getPosition().x;
+        float cy = ty * scale * 2f + window.getHeight() / 2f - camera.getPosition().y;
+        return new float[] {cx - scale, cy - scale};
+    }
+
+    /** Taille d'une tuile à l'écran, en pixels. */
+    public float tileScreenSize() {
+        return scale * 2f;
+    }
+
+    /** Met les tuiles de mur visibles en accord avec les murs de la simulation (achat, destruction). */
+    private void syncWallTiles(int posX, int posY) {
+        synchronized (simulation) {
+            for (int i = 0; i < viewX; i++) {
+                for (int j = 0; j < viewY; j++) {
+                    int tx = i - posX - (viewX / 2) + 1;
+                    int ty = j + posY - (viewY / 2);
+                    if (!isInside(tx, ty)) {
+                        continue;
+                    }
+                    boolean wall = simulation.getWalls().isWall(tx, ty);
+                    Tile t = getTile(tx, ty);
+                    if (wall && t != Tile.zoneTile) {
+                        setTile(Tile.zoneTile, tx, ty);
+                    } else if (!wall && t == Tile.zoneTile) {
+                        setTile(Tile.backgroundTile, tx, ty);
+                    }
+                }
+            }
         }
-        setTile(Tile.zoneTile, tx, ty);
     }
 
     public void calculateView(NewWindow window) {
@@ -285,9 +330,12 @@ public class World implements SimulationListener {
         int posX = (int) cam.getPosition().x / (scale * 2);
         int posY = (int) cam.getPosition().y / (scale * 2);
 
+        syncWallTiles(posX, posY);
         for (int i = 0; i < viewX; i++) {
             for (int j = 0; j < viewY; j++) {
-                Tile t = getTile(i - posX - (viewX / 2) + 1, j + posY - (viewY / 2));
+                int tx = i - posX - (viewX / 2) + 1;
+                int ty = j + posY - (viewY / 2);
+                Tile t = getTile(tx, ty);
                 if (t != null) {
                     render.renderTile(
                             t, i - posX - (viewX / 2) + 1, -j - posY + (viewY / 2), shader, world, cam);

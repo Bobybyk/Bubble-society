@@ -52,6 +52,10 @@ public class CommandHelp extends Command implements Runnable {
         System.out.println("#   help : you just ran this command...                         #");
         System.out.println("# KILL :                                                        #");
         System.out.println("#   kill : kill signal (hard way, exit program)                 #");
+        System.out.println("# POINTS :                                                      #");
+        System.out.println("#   points : show build points and zones                        #");
+        System.out.println("# ZONE :                                                        #");
+        System.out.println("#   zone <id> <gen/regen/yellow> : set the type of a zone       #");
         System.out.println("#                                                               #");
         System.out.println("#################################################################");
     }

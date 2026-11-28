@@ -16,6 +16,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import simulation.economy.Economy;
+import simulation.zone.WallGrid;
+import simulation.zone.Zone;
+import simulation.zone.ZoneManager;
 
 /**
  * Cœur du jeu, en Java pur : boules, PV, zones, conversions, apparitions et collisions. Avance par
@@ -54,6 +58,9 @@ public final class Simulation {
     private final List<RectZone> zones = new ArrayList<>();
     private final List<SimulationListener> listeners = new ArrayList<>();
     private Obstacles obstacles = Obstacles.NONE;
+    private final WallGrid walls = new WallGrid();
+    private final ZoneManager zoneManager = new ZoneManager(walls);
+    private final Economy economy = new Economy(zoneManager);
 
     private long tick = 0;
     private double accumulator = 0;
@@ -115,6 +122,7 @@ public final class Simulation {
         resolveCollisions();
         clampToMap();
         updateZones();
+        economy.advance(TICK);
         updateConversions();
 
         if (tick % HP_DECAY_PERIOD == 0) {
@@ -187,9 +195,33 @@ public final class Simulation {
     }
 
     private void updateZones() {
+        zoneManager.refresh();
         for (Ball b : balls) {
             b.setZoneId(zoneAt(b.x, b.y));
+            updateWallZone(b);
         }
+    }
+
+    /**
+     * Fait entrer ou sortir une boule des zones fermées par des murs, selon la tuile sous son
+     * centre.
+     *
+     * <p>HYPOTHÈSE : une boule qui arrive dans une zone pleine n'y est pas admise : elle continue de
+     * perdre des PV comme dehors.
+     */
+    private void updateWallZone(Ball b) {
+        int tx = (int) Math.floor(b.x / 2 + 0.5);
+        int ty = (int) Math.floor(-b.y / 2 + 0.5);
+        Zone here = zoneManager.zoneAt(tx, ty);
+        Zone current = zoneManager.zoneOf(b);
+        if (here != current && current != null) {
+            current.leave(b);
+            current = null;
+        }
+        if (here != null && current == null && here.tryEnter(b)) {
+            current = here;
+        }
+        b.setWallZone(current);
     }
 
     private void updateConversions() {
@@ -273,7 +305,7 @@ public final class Simulation {
             boolean found = false;
             for (int tx = cx - 2; tx <= cx + 2; tx++) {
                 for (int ty = cy - 2; ty <= cy + 2; ty++) {
-                    if (!obstacles.isSolid(tx, ty)) {
+                    if (!isSolid(tx, ty)) {
                         continue;
                     }
                     double tcx = tx * 2.0;
@@ -324,6 +356,26 @@ public final class Simulation {
     }
 
     // ------------------------------------------------------------------ zones
+
+    /** Tuile solide : décor de la carte ou mur posé par le joueur. */
+    public boolean isSolid(int tx, int ty) {
+        return walls.isWall(tx, ty) || obstacles.isSolid(tx, ty);
+    }
+
+    /** Murs posés sur la carte (achetés ou chargés avec le niveau). */
+    public WallGrid getWalls() {
+        return walls;
+    }
+
+    /** Zones fermées par des murs. */
+    public ZoneManager getZoneManager() {
+        return zoneManager;
+    }
+
+    /** Points de construction du joueur. */
+    public Economy getEconomy() {
+        return economy;
+    }
 
     /** @return l'index de la zone ajoutée */
     public int addZone(RectZone zone) {

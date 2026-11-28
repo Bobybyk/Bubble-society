@@ -17,7 +17,9 @@ import application.commands.command_list.CommandCreateGraphicEngine;
 import application.commands.command_list.CommandDebug;
 import application.commands.command_list.CommandHelp;
 import application.commands.command_list.CommandKill;
+import application.commands.command_list.CommandPoints;
 import application.commands.command_list.CommandSetWander;
+import application.commands.command_list.CommandZone;
 import application.debug.DebugLogger;
 import java.util.HashMap;
 import java.util.Scanner;
@@ -31,6 +33,8 @@ public class Console extends Thread {
         commandList.put("kill", new CommandKill());
         commandList.put("run", new CommandCreateGraphicEngine());
         commandList.put("wander", new CommandSetWander());
+        commandList.put("points", new CommandPoints());
+        commandList.put("zone", new CommandZone());
     }
 
     @Override

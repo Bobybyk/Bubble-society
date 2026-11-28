@@ -12,13 +12,20 @@
  */
 package simulation;
 
+import simulation.zone.BallColor;
+import simulation.zone.Zone;
+import simulation.zone.ZoneOccupant;
+
 /**
  * Une boule de la simulation : état pur, sans rendu. Une conversion change sa faction mais garde la
  * même instance, donc la vue n'a jamais à rattacher un nouvel objet.
  */
-public final class Ball {
+public final class Ball implements ZoneOccupant {
     /** Demi-taille de la boîte de collision d'une boule, en unités du monde. */
     public static final double HALF_EXTENT = 1.0;
+
+    /** HYPOTHÈSE : PV maximum qu'un soin de zone peut atteindre. */
+    public static final int MAX_HP = 100;
 
     private final int id;
     private Faction faction;
@@ -30,6 +37,8 @@ public final class Ball {
     double y;
     private boolean alive = true;
     private int zoneId = -1;
+    /** zone fermée par des murs où la boule a été admise, ou null */
+    private Zone wallZone;
     /** ticks restants avant la fin de la conversion, -1 si aucune conversion en cours */
     private int conversionTicksLeft = -1;
 
@@ -87,7 +96,43 @@ public final class Ball {
     }
 
     public boolean isInZone() {
-        return zoneId >= 0;
+        return zoneId >= 0 || wallZone != null;
+    }
+
+    /** @return la zone fermée par des murs où la boule a été admise, ou null */
+    public Zone getWallZone() {
+        return wallZone;
+    }
+
+    // --- ZoneOccupant ---
+
+    @Override
+    public int hp() {
+        return hp;
+    }
+
+    @Override
+    public int maxHp() {
+        return MAX_HP;
+    }
+
+    @Override
+    public BallColor color() {
+        switch (faction) {
+            case RED:
+                return BallColor.RED;
+            case BLUE:
+            default:
+                return BallColor.BLUE;
+        }
+    }
+
+    /** Soin donné par une zone (appelé par l'économie). */
+    @Override
+    public void heal(int amount) {
+        if (amount > 0 && hp < MAX_HP) {
+            hp = Math.min(MAX_HP, hp + amount);
+        }
     }
 
     public boolean isConverting() {
@@ -105,6 +150,10 @@ public final class Ball {
         this.zoneId = zoneId;
     }
 
+    void setWallZone(Zone zone) {
+        this.wallZone = zone;
+    }
+
     void decreaseHp() {
         if (hp > 0) {
             hp--;
@@ -113,6 +162,10 @@ public final class Ball {
 
     void kill() {
         alive = false;
+        if (wallZone != null) {
+            wallZone.leave(this);
+            wallZone = null;
+        }
         conversionTicksLeft = -1;
         vx = 0;
         vy = 0;
