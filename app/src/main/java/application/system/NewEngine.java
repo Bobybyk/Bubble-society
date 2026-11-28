@@ -10,6 +10,7 @@ import java.util.Arrays;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFWVidMode;
 import render.Camera;
+import audio.MusicEvents;
 import simulation.Simulation;
 import world.World;
 
@@ -40,6 +41,8 @@ public class NewEngine extends Thread {
     private double unprocessed;
     /** nombre de frames rendues */
     private int frames;
+    /** compteurs lus par la musique, ou null sans musique */
+    private volatile MusicEvents music;
 
     public NewEngine(World w, Camera c, GLFWVidMode v, NewWindow win, Simulation s) {
 
@@ -111,6 +114,10 @@ public class NewEngine extends Thread {
                 // world.update((float)frameCap, window, camera);
                 synchronized (simulation) {
                     simulation.step();
+                    MusicEvents m = music;
+                    if (m != null) {
+                        m.sample(simulation);
+                    }
                     world.correctMapSize(window);
                 }
                 world.correctCamera(camera, window);
@@ -130,6 +137,11 @@ public class NewEngine extends Thread {
             }
         }
         DebugType.gc = null;
+    }
+
+    /** Branche la musique : l'ambiance est relevée après chaque pas de simulation. */
+    public void setMusic(MusicEvents music) {
+        this.music = music;
     }
 
     public Simulation getSimulation() {

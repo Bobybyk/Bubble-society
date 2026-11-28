@@ -54,4 +54,10 @@ public interface Actions {
 
     /** Change la couleur d'une boule et prévient la vue. */
     void setFaction(Ball b, Faction f);
+
+    /** Prévient la vue (et le son) d'un coup porté à une boule. */
+    default void reportHit(Ball attacker, Ball target, int dealt) {}
+
+    /** Prévient la vue (et le son) d'un coup porté à un mur. */
+    default void reportWallHit(Ball attacker, int tx, int ty, int dealt, boolean destroyed) {}
 }

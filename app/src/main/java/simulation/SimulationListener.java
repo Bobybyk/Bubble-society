@@ -19,4 +19,14 @@ public interface SimulationListener {
     default void onConverted(Ball ball, Faction from) {}
 
     default void onDied(Ball ball) {}
+
+    /** Une boule en a frappé une autre et lui a retiré {@code dealt} PV. */
+    default void onHit(Ball attacker, Ball target, int dealt) {}
+
+    /**
+     * Une rouge a frappé le mur de la tuile (tx, ty).
+     *
+     * @param destroyed true si le mur est tombé sous ce coup
+     */
+    default void onWallHit(Ball attacker, int tx, int ty, int dealt, boolean destroyed) {}
 }

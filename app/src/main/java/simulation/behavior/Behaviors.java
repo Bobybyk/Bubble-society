@@ -504,6 +504,7 @@ public final class Behaviors {
         if (m.attackCooldown <= 0) {
             int dealt = act.hurt(t, damage(b));
             m.attackCooldown = BehaviorConfig.ATTACK_COOLDOWN_TICKS;
+            act.reportHit(b, t, dealt);
             boolean steals =
                     (b.getFaction() == Faction.RED && t.getFaction() != Faction.YELLOW)
                             || (b.getFaction() == Faction.YELLOW && t.getFaction() == Faction.RED);
@@ -594,11 +595,15 @@ public final class Behaviors {
         int wallHp = act.walls().hp(tx, ty);
         int dmg = damage(b);
         if (z.getType() == ZoneType.REGENERATION && dmg >= wallHp) {
-            act.hurt(b, act.walls().damage(tx, ty, wallHp - 1));
+            int dealt = act.walls().damage(tx, ty, wallHp - 1);
+            act.hurt(b, dealt);
+            act.reportWallHit(b, tx, ty, dealt, false);
             convertToRed(z);
             return true;
         }
-        act.hurt(b, act.walls().damage(tx, ty, dmg));
+        int dealt = act.walls().damage(tx, ty, dmg);
+        act.hurt(b, dealt);
+        act.reportWallHit(b, tx, ty, dealt, !act.walls().isWall(tx, ty));
         return true;
     }
 
