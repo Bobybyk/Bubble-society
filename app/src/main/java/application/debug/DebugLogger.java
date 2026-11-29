@@ -55,6 +55,15 @@ public class DebugLogger {
         typeMapDirectory.put(DebugType.MOUSE, "ZONE");
     }
 
+    /**
+     * @return true si les messages de ce type s'affichent : à tester avant de construire un message
+     *     dans une boucle appelée à chaque pas, pour ne pas fabriquer des chaînes pour rien
+     */
+    public static boolean enabled(int debugType) {
+        return Boolean.TRUE.equals(typeMap.get(debugType))
+                || Boolean.TRUE.equals(typeMap.get(DebugType.ALL));
+    }
+
     // print debug message if debug type is enable
     public static void print(int debugType, String str) {
         if (!str.equals(previousDebugMessage)) {

@@ -14,6 +14,7 @@ import static org.lwjgl.opengl.GL11.glViewport;
 
 import application.debug.DebugLogger;
 import application.debug.DebugType;
+import application.debug.FrameStats;
 import application.system.NewEngine;
 import assets.Assets;
 import audio.MusicEngine;
@@ -22,8 +23,7 @@ import audio.MusicPlayer;
 import gui.Gui;
 import imgui.app.Configuration;
 import java.nio.DoubleBuffer;
-import org.joml.Vector3f;
-import org.lwjgl.BufferUtils;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWKeyCallback;
 import org.lwjgl.glfw.GLFWScrollCallback;
@@ -73,6 +73,10 @@ public class NewWindow extends imgui.app.Window {
 
         simulation = new Simulation();
         world = new World("vanilla", camera, simulation);
+        // mesure de performance : population de départ imposée (-Dsociety.perf.spawn=150)
+        for (int i = Integer.getInteger("society.perf.spawn", 0); i > 0; i--) {
+            simulation.spawnRandom(i % 4 == 0 ? Faction.RED : Faction.BLUE);
+        }
 
         input = new Input(this.getHandle());
 
@@ -82,7 +86,9 @@ public class NewWindow extends imgui.app.Window {
 
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        GLFW.glfwSwapInterval(1 / 60);
+        // synchronisation verticale : une image par rafraîchissement de l'écran (1 / 60 valait 0 en
+        // division entière, ce qui la coupait et laissait le rendu tourner sans limite)
+        GLFW.glfwSwapInterval(1);
 
         engine = new NewEngine(world, camera, vid, this, simulation);
 
@@ -168,12 +174,13 @@ public class NewWindow extends imgui.app.Window {
     }
 
     public int[] getMousePosition() {
-        DoubleBuffer posX = BufferUtils.createDoubleBuffer(1);
-        DoubleBuffer posY = BufferUtils.createDoubleBuffer(1);
-
-        GLFW.glfwGetCursorPos(this.getHandle(), posX, posY);
-
-        return new int[] {(int) posX.get(0), (int) posY.get(0)};
+        // tampons pris sur la pile native du thread appelant (moteur ou rendu), sans allocation
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            DoubleBuffer posX = stack.mallocDouble(1);
+            DoubleBuffer posY = stack.mallocDouble(1);
+            GLFW.glfwGetCursorPos(this.getHandle(), posX, posY);
+            return new int[] {(int) posX.get(0), (int) posY.get(0)};
+        }
     }
 
     public void launch() {
@@ -191,20 +198,50 @@ public class NewWindow extends imgui.app.Window {
         Assets.deleteAsset();
     }
 
+    /** vitesse de défilement de la carte, en pixels par seconde (5 pixels par pas à 60 pas/s) */
+    private static final float CAMERA_SPEED = 300f;
+    /** moment de la dernière image, pour un défilement à vitesse constante */
+    private double lastCameraMove = -1;
+
+    /**
+     * Fait défiler la carte (bord de l'écran ou touches ZQSD/WASD) d'une distance proportionnelle au
+     * temps écoulé depuis l'image précédente. Le défilement se fait ici, sur le thread de rendu, juste
+     * avant de dessiner : chaque image avance donc exactement de ce qu'il faut, quel que soit le
+     * rafraîchissement de l'écran. Avant, la caméra avançait par pas de 5 pixels au rythme de la
+     * simulation (60 par seconde) : sur un écran à une autre fréquence, certaines images ne bougeaient
+     * pas et d'autres sautaient de 10 pixels, d'où de petits à-coups.
+     */
+    private void moveCamera() {
+        double now = io.Timer.getTime();
+        double dt = lastCameraMove < 0 ? 0 : Math.min(0.1, now - lastCameraMove);
+        lastCameraMove = now;
+        float step = (float) (CAMERA_SPEED * dt);
+
+        int[] mouse = getMousePosition();
+        int w = getWidth();
+        int h = getHeight();
+        float dx = 0;
+        float dy = 0;
+        if (mouse[0] <= 15 || input.isKeyDown(GLFW.GLFW_KEY_A)) {
+            dx += step;
+        }
+        if (mouse[0] >= w - 15 && mouse[0] <= w + 15 || input.isKeyDown(GLFW.GLFW_KEY_D)) {
+            dx -= step;
+        }
+        if (mouse[1] <= 15 || input.isKeyDown(GLFW.GLFW_KEY_W)) {
+            dy -= step;
+        }
+        if (mouse[1] >= h - 15 && mouse[1] <= h + 15 || input.isKeyDown(GLFW.GLFW_KEY_S)) {
+            dy += step;
+        }
+        // bord de l'écran et touche ensemble n'accélèrent pas
+        dx = Math.max(-step, Math.min(step, dx));
+        dy = Math.max(-step, Math.min(step, dy));
+        camera.getPosition().add(dx, dy, 0);
+        world.correctCamera(camera, this);
+    }
+
     public void checkInputs() {
-        // déplacement de la caméra
-        if (this.getInput().isKeyDown(GLFW.GLFW_KEY_A)) {
-            camera.getPosition().sub(new Vector3f(-5, 0, 0));
-        }
-        if (this.getInput().isKeyDown(GLFW.GLFW_KEY_D)) {
-            camera.getPosition().sub(new Vector3f(5, 0, 0));
-        }
-        if (this.getInput().isKeyDown(GLFW.GLFW_KEY_W)) {
-            camera.getPosition().sub(new Vector3f(0, 5, 0));
-        }
-        if (this.getInput().isKeyDown(GLFW.GLFW_KEY_S)) {
-            camera.getPosition().sub(new Vector3f(0, -5, 0));
-        }
         // outils de construction
         Gui.Tool[] tools = Gui.Tool.values();
         for (int i = 0; i < tools.length; i++) {
@@ -234,6 +271,8 @@ public class NewWindow extends imgui.app.Window {
          * ==============================
          */
 
+        FrameStats.frame();
+        moveCamera();
         world.calculateView(this);
         world.render(tiles, shader, camera);
 
@@ -248,6 +287,8 @@ public class NewWindow extends imgui.app.Window {
          * Player interface (ImGui): tools, build points, context menu
          * ====================
          */
+        long guiStart = FrameStats.now();
         gui.render();
+        FrameStats.add(FrameStats.GUI, guiStart);
     }
 }

@@ -82,6 +82,16 @@ public class Camera {
      * @return current camera projection as a matrix
      */
     public Matrix4f getProjection() {
-        return projection.translate(position, new Matrix4f());
+        return getProjection(new Matrix4f());
+    }
+
+    /**
+     * Comme {@link #getProjection()}, écrite dans {@code dest} : évite de créer une matrice à chaque
+     * appel dans les boucles de rendu.
+     */
+    public Matrix4f getProjection(Matrix4f dest) {
+        // arrondie au pixel : la caméra glisse en continu, mais les traits fins du sol (moins d'un
+        // pixel) scintilleraient s'ils tombaient entre deux pixels d'une image à l'autre
+        return projection.translate(Math.round(position.x), Math.round(position.y), 0, dest);
     }
 }
