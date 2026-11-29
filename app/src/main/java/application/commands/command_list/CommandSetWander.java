@@ -1,7 +1,8 @@
 package application.commands.command_list;
 
 import application.commands.Command;
-import application.debug.DebugType;
+import application.system.NewEngine;
+import simulation.Simulation;
 
 public class CommandSetWander extends Command {
 
@@ -15,17 +16,17 @@ public class CommandSetWander extends Command {
             int value;
             try {
                 value = Integer.parseInt(args[1]);
-                if (DebugType.gc == null) {
+                Simulation sim = NewEngine.currentSimulation();
+                if (sim == null) {
                     System.out.println("Aucune partie en cours.");
                     return;
                 }
                 if (value == 0) {
-
-                    DebugType.gc.getSimulation().setWandering(false);
+                    sim.setWandering(false);
                     return;
                 }
                 if (value == 1) {
-                    DebugType.gc.getSimulation().setWandering(true);
+                    sim.setWandering(true);
                     return;
                 }
             } catch (NumberFormatException e) {

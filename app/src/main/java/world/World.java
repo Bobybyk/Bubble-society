@@ -12,8 +12,7 @@
  */
 package world;
 
-import application.debug.DebugLogger;
-import application.debug.DebugType;
+import application.log.Logs;
 import collision.AABB;
 import entity.Entity;
 import entity.FollowerDisplay;
@@ -34,6 +33,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.slf4j.Logger;
 import render.BallFx;
 import render.Camera;
 import render.Shader;
@@ -53,6 +53,9 @@ import simulation.zone.ZoneType;
  * {@link Simulation} ; le rendu prend ce même verrou pour lire l'état.
  */
 public class World implements SimulationListener {
+
+    private static final Logger INPUT = Logs.get("input");
+    private static final Logger RENDER = Logs.get("render");
 
     private int viewX;
     private int viewY;
@@ -154,7 +157,7 @@ public class World implements SimulationListener {
                 }
             }
             simulation.getZoneManager().refresh();
-            org.slf4j.LoggerFactory.getLogger("society.simulation")
+            Logs.get("simulation")
                     .info(
                             "Niveau {} chargé : {} x {} tuiles, {} boules, {} zones",
                             world,
@@ -484,17 +487,12 @@ public class World implements SimulationListener {
         int mousePositionOnWorldX = Math.round(scaledPosX);
         int mousePositionOnWorldY = Math.round(scaledPosY);
 
-        DebugLogger.print(
-                DebugType.MOUSE,
-                "X MOUSE : "
-                        + mousePositionOnWorldX
-                        + " ; Y MOUSE : "
-                        + mousePositionOnWorldY
-                        + "\n"
-                        + "X CAMERA : "
-                        + cameraPosX
-                        + " ; Y CAMERA : "
-                        + cameraPosY);
+        INPUT.trace(
+                "Souris sur la tuile ({}, {}), caméra ({}, {})",
+                mousePositionOnWorldX,
+                mousePositionOnWorldY,
+                cameraPosX,
+                cameraPosY);
 
         return new Vector3f(mousePositionOnWorldX, mousePositionOnWorldY, 0);
     }
@@ -611,17 +609,16 @@ public class World implements SimulationListener {
     /** Agrandit la carte quand une boule en sort par la droite ou par le bas. */
     public void correctMapSize(NewWindow window) {
         for (Ball b : simulation.getBalls()) {
-            DebugLogger.print(DebugType.ENTITIES, "X : " + b.getX() + " ; Y : " + b.getY());
             if (b.getX() > width * 2) {
-                DebugLogger.print(DebugType.RESIZE, "RIGHT : " + b.getX() + " ; " + width);
                 this.width += RESIZE_COEF;
                 this.height += RESIZE_COEF;
+                RENDER.debug("Carte agrandie à {} x {} : #{} sortie à droite", width, height, b.getId());
                 repaintTiles();
             }
             if (b.getY() < -height * 2) {
-                DebugLogger.print(DebugType.RESIZE, "DOWN : " + b.getY() + " ; " + height);
                 this.width += RESIZE_COEF;
                 this.height += RESIZE_COEF;
+                RENDER.debug("Carte agrandie à {} x {} : #{} sortie en bas", width, height, b.getId());
                 repaintTiles();
             }
         }

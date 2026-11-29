@@ -13,7 +13,8 @@
 package application.commands.command_list;
 
 import application.commands.Command;
-import application.debug.DebugType;
+import application.system.NewEngine;
+import simulation.Simulation;
 import simulation.zone.Zone;
 import simulation.zone.ZoneManager;
 import simulation.zone.ZoneType;
@@ -27,11 +28,12 @@ public class CommandZone extends Command {
 
     @Override
     public void execute(String[] args) {
-        if (DebugType.gc == null) {
+        Simulation sim = NewEngine.currentSimulation();
+        if (sim == null) {
             System.out.println("Aucune partie en cours.");
             return;
         }
-        synchronized (DebugType.gc.getSimulation()) {
+        synchronized (sim) {
             if (args.length != 3) {
                 syntaxError();
                 return;
@@ -51,7 +53,7 @@ public class CommandZone extends Command {
                     syntaxError();
                     return;
             }
-            ZoneManager zones = DebugType.gc.getSimulation().getZoneManager();
+            ZoneManager zones = sim.getZoneManager();
             for (Zone z : zones.zones()) {
                 if (String.valueOf(z.id()).equals(args[1])) {
                     if (!zones.assignType(z, type)) {
