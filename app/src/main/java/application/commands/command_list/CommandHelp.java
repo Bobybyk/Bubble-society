@@ -13,50 +13,26 @@
 package application.commands.command_list;
 
 import application.commands.Command;
+import application.shell.Console;
 
-public class CommandHelp extends Command implements Runnable {
+public class CommandHelp extends Command {
 
-    public CommandHelp() {
-        super("100");
+    private final Console console;
+
+    public CommandHelp(Console console) {
+        super("help", "help", "liste les commandes");
+        this.console = console;
     }
 
     @Override
     public void execute(String[] args) {
-        Thread printHelp = new Thread(this);
-        printHelp.start();
-        try {
-            printHelp.join();
-        } catch (InterruptedException e) {
-            e.printStackTrace();
+        int width = 0;
+        for (Command c : console.commands()) {
+            width = Math.max(width, c.usage().length());
         }
-    }
-
-    @Override
-    public synchronized void run() {
-        System.out.println("#################################################################");
-        System.out.println("#                                                               #");
-        System.out.println("#                         List of commands                      #");
-        System.out.println("#                                                               #");
-        System.out.println("#---------------------------------------------------------------#");
-        System.out.println("#                                                               #");
-        System.out.println("# DEBUG :                                                       #");
-        System.out.println("#   debug ERROR <0/1> : disable/enable error feedback           #");
-        System.out.println("#   debug ALL <0/1> : disable/enable all feedbacks              #");
-        System.out.println("#   debug UI <0/1> : disable/enable UI feedback                 #");
-        System.out.println("#   debug UIEXT <0/1> : disable/enable extended UI feedback     #");
-        System.out.println("#   debug SYS <0/1> : disable/enable SYS feedback               #");
-        System.out.println("#   debug ENTITIES <0/1> : disable/enable ENTITIES feedback     #");
-        System.out.println("#   debug RESIZE <0/1> : disable/enable map resazing system     #");
-        System.out.println("#   debug LIST : print debug state for each type                #");
-        System.out.println("# HELP :                                                        #");
-        System.out.println("#   help : you just ran this command...                         #");
-        System.out.println("# KILL :                                                        #");
-        System.out.println("#   kill : kill signal (hard way, exit program)                 #");
-        System.out.println("# POINTS :                                                      #");
-        System.out.println("#   points : show build points and zones                        #");
-        System.out.println("# ZONE :                                                        #");
-        System.out.println("#   zone <id> <gen/regen/yellow> : set the type of a zone       #");
-        System.out.println("#                                                               #");
-        System.out.println("#################################################################");
+        System.out.println("Commandes :");
+        for (Command c : console.commands()) {
+            System.out.printf("  %-" + width + "s  %s%n", c.usage(), c.description());
+        }
     }
 }

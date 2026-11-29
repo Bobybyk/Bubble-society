@@ -31,9 +31,8 @@ import static org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE;
 import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
 import static org.lwjgl.opengl.GL13.glActiveTexture;
 
-import application.debug.DebugLogger;
-import application.debug.DebugType;
 import application.debug.FrameStats;
+import application.log.Logs;
 import collision.AABB;
 import entity.Entity;
 import entity.FollowerDisplay;
@@ -57,6 +56,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
+import org.slf4j.Logger;
 import render.BallFx;
 import render.Camera;
 import render.Shader;
@@ -76,6 +76,9 @@ import simulation.zone.ZoneType;
  * {@link Simulation} ; le rendu prend ce même verrou pour lire l'état.
  */
 public class World implements SimulationListener {
+
+    private static final Logger INPUT = Logs.get("input");
+    private static final Logger RENDER = Logs.get("render");
 
     private int viewX;
     private int viewY;
@@ -191,13 +194,17 @@ public class World implements SimulationListener {
                 }
             }
             simulation.getZoneManager().refresh();
-            for (simulation.zone.Zone zone : simulation.getZoneManager().zones()) {
-                DebugLogger.print(
-                        DebugType.ZONE,
-                        "new Zone Created : " + zone.size() + " tiles, capacity " + zone.capacity());
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
+            Logs.get("simulation")
+                    .info(
+                            "Niveau {} chargé : {} x {} tuiles, {} boules, {} zones",
+                            world,
+                            width,
+                            height,
+                            simulation.getBalls().size(),
+                            simulation.getZoneManager().zones().size());
+        } catch (IOException | IllegalArgumentException e) {
+            // IllegalArgumentException : image absente (ImageIO.read(null))
+            throw new IllegalStateException("Impossible de charger le niveau " + world, e);
         }
     }
 
@@ -210,7 +217,6 @@ public class World implements SimulationListener {
 
     @Override
     public void onConverted(Ball ball, Faction from) {
-        DebugLogger.print(DebugType.ENTITIES, "CONVERSION " + ball);
         Entity old = views.get(ball);
         Entity converted = createView(ball);
         converted.markConverted(ball.getFaction());
@@ -218,11 +224,6 @@ public class World implements SimulationListener {
             entity = converted;
         }
         views.put(ball, converted);
-    }
-
-    @Override
-    public void onDied(Ball ball) {
-        DebugLogger.print(DebugType.ENTITIES, "DEATH " + ball);
     }
 
     private Entity createView(Ball ball) {
@@ -573,17 +574,12 @@ public class World implements SimulationListener {
         int mousePositionOnWorldX = Math.round(scaledPosX);
         int mousePositionOnWorldY = Math.round(scaledPosY);
 
-        DebugLogger.print(
-                DebugType.MOUSE,
-                "X MOUSE : "
-                        + mousePositionOnWorldX
-                        + " ; Y MOUSE : "
-                        + mousePositionOnWorldY
-                        + "\n"
-                        + "X CAMERA : "
-                        + cameraPosX
-                        + " ; Y CAMERA : "
-                        + cameraPosY);
+        INPUT.trace(
+                "Souris sur la tuile ({}, {}), caméra ({}, {})",
+                mousePositionOnWorldX,
+                mousePositionOnWorldY,
+                cameraPosX,
+                cameraPosY);
 
         return new Vector3f(mousePositionOnWorldX, mousePositionOnWorldY, 0);
     }
@@ -699,21 +695,17 @@ public class World implements SimulationListener {
 
     /** Agrandit la carte quand une boule en sort par la droite ou par le bas. */
     public void correctMapSize(NewWindow window) {
-        boolean log = DebugLogger.enabled(DebugType.ENTITIES);
         for (Ball b : simulation.getBalls()) {
-            if (log) {
-                DebugLogger.print(DebugType.ENTITIES, "X : " + b.getX() + " ; Y : " + b.getY());
-            }
             if (b.getX() > width * 2) {
-                DebugLogger.print(DebugType.RESIZE, "RIGHT : " + b.getX() + " ; " + width);
                 this.width += RESIZE_COEF;
                 this.height += RESIZE_COEF;
+                RENDER.debug("Carte agrandie à {} x {} : #{} sortie à droite", width, height, b.getId());
                 repaintTiles();
             }
             if (b.getY() < -height * 2) {
-                DebugLogger.print(DebugType.RESIZE, "DOWN : " + b.getY() + " ; " + height);
                 this.width += RESIZE_COEF;
                 this.height += RESIZE_COEF;
+                RENDER.debug("Carte agrandie à {} x {} : #{} sortie en bas", width, height, b.getId());
                 repaintTiles();
             }
         }

@@ -12,9 +12,8 @@ import static org.lwjgl.opengl.GL11.glBlendFunc;
 import static org.lwjgl.opengl.GL11.glEnable;
 import static org.lwjgl.opengl.GL11.glViewport;
 
-import application.debug.DebugLogger;
-import application.debug.DebugType;
 import application.debug.FrameStats;
+import application.log.Logs;
 import application.system.NewEngine;
 import assets.Assets;
 import audio.MusicEngine;
@@ -29,6 +28,7 @@ import org.lwjgl.glfw.GLFWKeyCallback;
 import org.lwjgl.glfw.GLFWScrollCallback;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.glfw.GLFWWindowSizeCallback;
+import org.slf4j.Logger;
 import render.Camera;
 import render.Shader;
 import render.TextureManager;
@@ -39,6 +39,8 @@ import world.World;
 
 /** The window displayed by the OS to render the game in */
 public class NewWindow extends imgui.app.Window {
+
+    private static final Logger LOG = Logs.get("render");
 
     private Configuration config;
 
@@ -121,7 +123,7 @@ public class NewWindow extends imgui.app.Window {
                     @Override
                     public void invoke(long win, double dx, double dy) {
                         world.setScale((int) dy, nWin, camera);
-                        DebugLogger.print(DebugType.RESIZE, "world scale : " + world.getScale());
+                        LOG.debug("Zoom : échelle {}", world.getScale());
                     }
                 });
 
@@ -130,6 +132,7 @@ public class NewWindow extends imgui.app.Window {
                 new GLFWWindowSizeCallback() {
                     @Override
                     public void invoke(final long window, final int width, final int height) {
+                        LOG.debug("Fenêtre redimensionnée : {} x {}", width, height);
                         camera.setProjection(width, height);
                         glViewport(0, 0, width, height);
                         config.setWidth(width);

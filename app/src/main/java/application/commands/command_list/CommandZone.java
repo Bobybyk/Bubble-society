@@ -13,7 +13,8 @@
 package application.commands.command_list;
 
 import application.commands.Command;
-import application.debug.DebugType;
+import application.system.NewEngine;
+import simulation.Simulation;
 import simulation.zone.Zone;
 import simulation.zone.ZoneManager;
 import simulation.zone.ZoneType;
@@ -22,18 +23,19 @@ import simulation.zone.ZoneType;
 public class CommandZone extends Command {
 
     public CommandZone() {
-        super("160");
+        super("zone", "zone <id> <gen|regen|yellow>", "change le type d'une zone");
     }
 
     @Override
     public void execute(String[] args) {
-        if (DebugType.gc == null) {
-            System.out.println("grapique engine doesn't run");
+        Simulation sim = NewEngine.currentSimulation();
+        if (sim == null) {
+            System.out.println("Aucune partie en cours.");
             return;
         }
-        synchronized (DebugType.gc.getSimulation()) {
+        synchronized (sim) {
             if (args.length != 3) {
-                System.out.println("Command syntax error");
+                syntaxError();
                 return;
             }
             ZoneType type;
@@ -48,19 +50,19 @@ public class CommandZone extends Command {
                     type = ZoneType.YELLOW;
                     break;
                 default:
-                    System.out.println("Command syntax error");
+                    syntaxError();
                     return;
             }
-            ZoneManager zones = DebugType.gc.getSimulation().getZoneManager();
+            ZoneManager zones = sim.getZoneManager();
             for (Zone z : zones.zones()) {
                 if (String.valueOf(z.id()).equals(args[1])) {
                     if (!zones.assignType(z, type)) {
-                        System.out.println("zone " + z.id() + " is held by red balls");
+                        System.out.println("La zone " + z.id() + " est tenue par les rouges.");
                     }
                     return;
                 }
             }
-            System.out.println("no zone " + args[1]);
+            System.out.println("Pas de zone " + args[1] + ".");
         }
     }
 }

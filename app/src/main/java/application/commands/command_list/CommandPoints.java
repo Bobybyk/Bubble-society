@@ -13,7 +13,8 @@
 package application.commands.command_list;
 
 import application.commands.Command;
-import application.debug.DebugType;
+import application.system.NewEngine;
+import simulation.Simulation;
 import simulation.economy.Economy;
 import simulation.zone.Zone;
 
@@ -21,23 +22,24 @@ import simulation.zone.Zone;
 public class CommandPoints extends Command {
 
     public CommandPoints() {
-        super("150");
+        super("points", "points", "points de construction et état des zones");
     }
 
     @Override
     public void execute(String[] args) {
-        if (DebugType.gc == null) {
-            System.out.println("grapique engine doesn't run");
+        Simulation sim = NewEngine.currentSimulation();
+        if (sim == null) {
+            System.out.println("Aucune partie en cours.");
             return;
         }
-        synchronized (DebugType.gc.getSimulation()) {
-            Economy economy = DebugType.gc.getSimulation().getEconomy();
+        synchronized (sim) {
+            Economy economy = sim.getEconomy();
             System.out.printf(
-                    "points: %.1f (last second: +%.2f / -%.2f)%n",
+                    "points : %.1f (dernière seconde : +%.2f / -%.2f)%n",
                     economy.points(), economy.lastIncome(), economy.lastExpense());
-            for (Zone z : DebugType.gc.getSimulation().getZoneManager().zones()) {
+            for (Zone z : sim.getZoneManager().zones()) {
                 System.out.printf(
-                        "zone %d: %s, center (%.0f, %.0f), %d/%d balls, %d hp%n",
+                        "zone %d : %s, centre (%.0f, %.0f), %d/%d boules, %d PV%n",
                         z.id(),
                         z.getType(),
                         z.centerX(),

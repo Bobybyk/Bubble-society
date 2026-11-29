@@ -226,7 +226,15 @@ public final class Ball implements ZoneOccupant {
 
     @Override
     public String toString() {
-        return "Ball#" + id + "[" + faction + ", hp=" + hp + ", will=" + will + ", pos=(" + x + ", "
-                + y + ")" + (alive ? "" : ", dead") + "]";
+        return String.format(
+                java.util.Locale.ROOT,
+                "Ball#%d[%s, hp=%d, will=%d, pos=(%.1f, %.1f)%s]",
+                id,
+                faction,
+                hp,
+                will,
+                x,
+                y,
+                alive ? "" : ", dead");
     }
 }

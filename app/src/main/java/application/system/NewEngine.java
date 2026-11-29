@@ -2,19 +2,25 @@ package application.system;
 
 import static org.lwjgl.glfw.GLFW.*;
 
-import application.debug.DebugLogger;
-import application.debug.DebugType;
 import application.debug.FrameStats;
+import application.log.Logs;
 import io.NewWindow;
 import io.Timer;
-import java.util.Arrays;
 import org.lwjgl.glfw.GLFWVidMode;
+import org.slf4j.Logger;
 import render.Camera;
 import audio.MusicEvents;
 import simulation.Simulation;
 import world.World;
 
 public class NewEngine extends Thread {
+
+    private static final Logger LOG = Logs.get("simulation");
+    private static final Logger PERF = Logs.get("perf");
+    private static final Logger INPUT = Logs.get("input");
+
+    /** moteur de la partie en cours, ou null : lu par les commandes de la console */
+    private static volatile NewEngine current;
 
     /** état du jeu, en Java pur, avancé par pas fixes sur ce thread */
     private Simulation simulation;
@@ -58,7 +64,8 @@ public class NewEngine extends Thread {
     @Override
     public void run() {
 
-        DebugType.gc = this;
+        current = this;
+        LOG.debug("Moteur démarré : {} pas de simulation par seconde", Simulation.TICKS_PER_SECOND);
         // un pas de simulation par frame logique : 60 par seconde
         frameCap = Simulation.TICK;
 
@@ -87,22 +94,18 @@ public class NewEngine extends Thread {
                 if (window.getInput().isKeyReleased(GLFW_KEY_F10)) {
                     if (world.getEntityDisplay() != null) {
                         world.getEntityDisplay().changeCameraMod();
-                        DebugLogger.print(DebugType.UI, "camera mode has been updated");
+                        INPUT.debug("F10 : mode de caméra changé");
                     }
                 }
 
                 // la caméra se déplace sur le thread de rendu, à chaque image (NewWindow.moveCamera)
-                if (DebugLogger.enabled(DebugType.UIEXT)) {
-                    DebugLogger.print(
-                            DebugType.UIEXT,
-                            "mouse cursor position : " + Arrays.toString(window.getMousePosition()));
-                }
 
                 // bloque le déplacement de la caméra
                 // world.update((float)frameCap, window, camera);
                 synchronized (simulation) {
                     long simStart = FrameStats.now();
                     simulation.step();
+                    frames++;
                     FrameStats.add(FrameStats.SIM, simStart);
                     MusicEvents m = music;
                     if (m != null) {
@@ -113,7 +116,12 @@ public class NewEngine extends Thread {
 
                 if (FrameTime >= 1.0) {
                     FrameTime = 0;
-                    DebugLogger.print(DebugType.SYS, ("FPS: " + frames));
+                    // 60 attendus : moins, la simulation n'arrive pas à suivre
+                    if (frames < Simulation.TICKS_PER_SECOND - 5) {
+                        PERF.debug("Simulation en retard : {} pas dans la dernière seconde", frames);
+                    } else {
+                        PERF.trace("{} pas de simulation par seconde", frames);
+                    }
                     frames = 0;
                 }
             }
@@ -125,12 +133,19 @@ public class NewEngine extends Thread {
                 break;
             }
         }
-        DebugType.gc = null;
+        current = null;
+        LOG.debug("Moteur arrêté après {} pas", simulation.getTick());
     }
 
     /** Branche la musique : l'ambiance est relevée après chaque pas de simulation. */
     public void setMusic(MusicEvents music) {
         this.music = music;
+    }
+
+    /** Simulation de la partie en cours, ou null si aucune n'est lancée. */
+    public static Simulation currentSimulation() {
+        NewEngine e = current;
+        return e != null ? e.simulation : null;
     }
 
     public Simulation getSimulation() {

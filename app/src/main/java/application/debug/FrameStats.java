@@ -1,15 +1,19 @@
 package application.debug;
 
+import application.log.Logs;
 import java.util.Arrays;
+import org.slf4j.Logger;
 
 /**
  * Mesure du temps passé par image, activée par l'option {@code -Dsociety.perf=true}.
  *
- * <p>Toutes les 5 secondes, affiche le nombre d'images par seconde, la durée moyenne, le 95e
+ * <p>Toutes les 5 secondes, écrit dans le canal de logs perf le nombre d'images par seconde, la durée moyenne, le 95e
  * centile et le maximum d'une image, le nombre d'à-coups (images de plus de 33 ms) et le détail de
  * chaque section mesurée. Désactivée, chaque appel ne coûte qu'un test de booléen.
  */
 public final class FrameStats {
+
+    private static final Logger LOG = Logs.get("perf");
 
     public static final boolean ENABLED = Boolean.getBoolean("society.perf");
 
@@ -85,7 +89,7 @@ public final class FrameStats {
         }
         StringBuilder sb = new StringBuilder();
         sb.append(String.format(
-                "[perf] %.0f img/s | image moy %.2f ms, p95 %.2f, max %.2f | à-coups >33ms : %d",
+                "%.0f img/s | image moy %.2f ms, p95 %.2f, max %.2f | à-coups >33ms : %d",
                 count / elapsed, total / count, f[(int) (count * 0.95)], f[count - 1], hitches));
         for (int i = 0; i < NAMES.length; i++) {
             if (samples[i] > 0) {
@@ -93,7 +97,7 @@ public final class FrameStats {
                         " | %s moy %.2f max %.2f", NAMES[i], sum[i] / samples[i], max[i]));
             }
         }
-        System.out.println(sb);
+        LOG.info("{}", sb);
         count = 0;
         Arrays.fill(sum, 0);
         Arrays.fill(max, 0);

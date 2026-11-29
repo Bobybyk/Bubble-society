@@ -1,12 +1,13 @@
 package application.commands.command_list;
 
 import application.commands.Command;
-import application.debug.DebugType;
+import application.system.NewEngine;
+import simulation.Simulation;
 
 public class CommandSetWander extends Command {
 
     public CommandSetWander() {
-        super("140");
+        super("wander", "wander <0|1>", "arrête (0) ou relance (1) les déplacements des boules");
     }
 
     @Override
@@ -15,22 +16,22 @@ public class CommandSetWander extends Command {
             int value;
             try {
                 value = Integer.parseInt(args[1]);
-                if (DebugType.gc == null) {
-                    System.out.println("grapique engine doesn't run");
+                Simulation sim = NewEngine.currentSimulation();
+                if (sim == null) {
+                    System.out.println("Aucune partie en cours.");
                     return;
                 }
                 if (value == 0) {
-
-                    DebugType.gc.getSimulation().setWandering(false);
+                    sim.setWandering(false);
                     return;
                 }
                 if (value == 1) {
-                    DebugType.gc.getSimulation().setWandering(true);
+                    sim.setWandering(true);
                     return;
                 }
             } catch (NumberFormatException e) {
             }
         }
-        System.out.println("Command syntax error");
+        syntaxError();
     }
 }

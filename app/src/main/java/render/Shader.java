@@ -49,16 +49,16 @@ public class Shader {
         glShaderSource(vertexShader, readFile(filename + ".vs"));
         glCompileShader(vertexShader);
         if (glGetShaderi(vertexShader, GL_COMPILE_STATUS) != 1) {
-            System.err.println(glGetShaderInfoLog(vertexShader));
-            System.exit(1);
+            throw new IllegalStateException(
+                    "Shader " + filename + ".vs ne compile pas : " + glGetShaderInfoLog(vertexShader));
         }
 
         this.fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
         glShaderSource(fragmentShader, readFile(filename + ".fs"));
         glCompileShader(fragmentShader);
         if (glGetShaderi(fragmentShader, GL_COMPILE_STATUS) != 1) {
-            System.err.println(glGetShaderInfoLog(fragmentShader));
-            System.exit(1);
+            throw new IllegalStateException(
+                    "Shader " + filename + ".fs ne compile pas : " + glGetShaderInfoLog(fragmentShader));
         }
 
         glAttachShader(program, vertexShader);
@@ -69,13 +69,13 @@ public class Shader {
 
         glLinkProgram(program);
         if (glGetProgrami(program, GL_LINK_STATUS) != 1) {
-            System.err.println(glGetProgramInfoLog(program));
-            System.exit(1);
+            throw new IllegalStateException(
+                    "Shader " + filename + " : édition de liens impossible : " + glGetProgramInfoLog(program));
         }
         glValidateProgram(program);
         if (glGetProgrami(program, GL_VALIDATE_STATUS) != 1) {
-            System.err.println(glGetProgramInfoLog(program));
-            System.exit(1);
+            throw new IllegalStateException(
+                    "Shader " + filename + " invalide : " + glGetProgramInfoLog(program));
         }
     }
 
@@ -161,8 +161,9 @@ public class Shader {
                 string.append("\n");
             }
             br.close();
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (IOException | NullPointerException e) {
+            // NullPointerException : fichier absent des ressources
+            throw new IllegalStateException("Shader introuvable : shaders/" + filename, e);
         }
         return string.toString();
     }
