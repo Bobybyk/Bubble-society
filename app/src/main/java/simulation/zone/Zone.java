@@ -32,6 +32,11 @@ public class Zone {
     private final WallGrid walls;
     private final double centerX;
     private final double centerY;
+    /** rectangle englobant l'intérieur, pour écarter vite les tuiles hors zone */
+    private final int minX;
+    private final int maxX;
+    private final int minY;
+    private final int maxY;
     private ZoneType type;
     private final List<ZoneOccupant> occupants = new ArrayList<>();
 
@@ -43,10 +48,24 @@ public class Zone {
         this.type = type;
         double sx = 0;
         double sy = 0;
+        int x0 = Integer.MAX_VALUE;
+        int x1 = Integer.MIN_VALUE;
+        int y0 = Integer.MAX_VALUE;
+        int y1 = Integer.MIN_VALUE;
         for (long c : interior) {
-            sx += Cell.x(c);
-            sy += Cell.y(c);
+            int x = Cell.x(c);
+            int y = Cell.y(c);
+            sx += x;
+            sy += y;
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y);
+            y1 = Math.max(y1, y);
         }
+        this.minX = x0;
+        this.maxX = x1;
+        this.minY = y0;
+        this.maxY = y1;
         this.centerX = sx / interior.size();
         this.centerY = sy / interior.size();
     }
@@ -80,6 +99,9 @@ public class Zone {
 
     /** Coordonnées en tuiles. */
     public boolean contains(int x, int y) {
+        if (x < minX || x > maxX || y < minY || y > maxY) {
+            return false;
+        }
         return interior.contains(Cell.of(x, y));
     }
 

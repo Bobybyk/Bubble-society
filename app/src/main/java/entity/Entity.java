@@ -319,6 +319,9 @@ public abstract class Entity {
     private float opacity = 1f;
     private float brightness = 1f;
     private final Matrix4f body = new Matrix4f();
+    /** matrices de travail du rendu, réutilisées d'une image à l'autre (thread de rendu seulement) */
+    private static final Matrix4f FX_BASE = new Matrix4f();
+    private static final Matrix4f FX_MATRIX = new Matrix4f();
     private final Vector4f fxColor = new Vector4f();
     private final Vector4f flashUniform = new Vector4f();
     private final Vector4f lookUniform = new Vector4f();
@@ -507,7 +510,7 @@ public abstract class Entity {
             }
         }
 
-        camera.getProjection().mul(world.getWorldMatrix4f(), body);
+        camera.getProjection(body).mul(world.getWorldMatrix4f());
         body.translate(transform.pos.x + jx, transform.pos.y + jy, 0)
                 .rotateZ(angle)
                 .scale(transform.scale.x * size * (1 + stretch), transform.scale.y * size * (1 - stretch), 1)
@@ -516,7 +519,7 @@ public abstract class Entity {
 
     /** Ombre portée, à dessiner sous toutes les boules. */
     public void renderShadow(BallFx fx, Camera camera, World world) {
-        Matrix4f m = camera.getProjection().mul(world.getWorldMatrix4f());
+        Matrix4f m = camera.getProjection(FX_MATRIX).mul(world.getWorldMatrix4f());
         float s = transform.scale.x;
         m.translate(transform.pos.x + 0.22f * s, transform.pos.y - 0.32f * s, 0)
                 .scale(1.05f * s, 0.85f * s, 1);
@@ -526,10 +529,10 @@ public abstract class Entity {
     /** Effets au-dessus des boules : halo des vertes, bouclier des jaunes, PV, ondes. */
     public void renderOverlay(BallFx fx, Camera camera, World world) {
         float t = (float) now;
-        Matrix4f base = camera.getProjection().mul(world.getWorldMatrix4f());
+        Matrix4f base = camera.getProjection(FX_BASE).mul(world.getWorldMatrix4f());
         base.translate(transform.pos.x, transform.pos.y, 0);
         float s = transform.scale.x;
-        Matrix4f m = new Matrix4f();
+        Matrix4f m = FX_MATRIX;
 
         if (alive && faction == Faction.GREEN) {
             base.scale(1.7f * s, m);
