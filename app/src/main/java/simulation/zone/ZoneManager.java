@@ -17,6 +17,8 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Tient la liste des zones à jour quand des murs sont posés ou détruits.
@@ -26,6 +28,8 @@ import java.util.Set;
  * de tuiles.
  */
 public class ZoneManager {
+
+    private static final Logger LOG = LoggerFactory.getLogger("society.zone");
 
     /** HYPOTHÈSE : type d'une zone tout juste fermée. */
     public static final ZoneType DEFAULT_TYPE = ZoneType.GENERATION;
@@ -64,8 +68,32 @@ public class ZoneManager {
             }
             fresh.add(z);
         }
+        if (LOG.isDebugEnabled()) {
+            logChanges(old, fresh);
+        }
         zones = fresh;
         return true;
+    }
+
+    /** Zones apparues, disparues ou redessinées après un changement de murs. */
+    private static void logChanges(List<Zone> old, List<Zone> fresh) {
+        Set<Integer> before = new HashSet<>();
+        for (Zone z : old) {
+            before.add(z.id());
+        }
+        for (Zone z : fresh) {
+            if (!before.remove(z.id())) {
+                LOG.debug(
+                        "Zone {} fermée : {} tuiles, {} places, type {}",
+                        z.id(),
+                        z.size(),
+                        z.capacity(),
+                        z.getType());
+            }
+        }
+        for (int id : before) {
+            LOG.debug("Zone {} ouverte ou détruite", id);
+        }
     }
 
     private static Zone bestOverlap(List<Zone> candidates, Set<Long> interior) {
@@ -120,7 +148,11 @@ public class ZoneManager {
      */
     public boolean assignType(Zone zone, ZoneType type) {
         if (type == ZoneType.RED_GENERATION || zone.getType() == ZoneType.RED_GENERATION) {
+            LOG.debug("Zone {} : passage en {} refusé (zone rouge)", zone.id(), type);
             return false;
+        }
+        if (zone.getType() != type) {
+            LOG.info("Zone {} : {} -> {}", zone.id(), zone.getType(), type);
         }
         zone.setType(type);
         return true;

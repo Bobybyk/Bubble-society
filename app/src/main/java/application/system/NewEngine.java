@@ -16,6 +16,8 @@ import world.World;
 
 public class NewEngine extends Thread {
 
+    private static final org.slf4j.Logger LOG = application.log.Logs.get("simulation");
+
     /** état du jeu, en Java pur, avancé par pas fixes sur ce thread */
     private Simulation simulation;
     /** contient les éléments de position et projection de la caméra */
@@ -59,6 +61,7 @@ public class NewEngine extends Thread {
     public void run() {
 
         DebugType.gc = this;
+        LOG.debug("Moteur démarré : {} pas de simulation par seconde", Simulation.TICKS_PER_SECOND);
         // un pas de simulation par frame logique : 60 par seconde
         frameCap = Simulation.TICK;
 
@@ -137,6 +140,7 @@ public class NewEngine extends Thread {
             }
         }
         DebugType.gc = null;
+        LOG.debug("Moteur arrêté après {} pas", simulation.getTick());
     }
 
     /** Branche la musique : l'ambiance est relevée après chaque pas de simulation. */

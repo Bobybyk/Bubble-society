@@ -40,6 +40,8 @@ import world.World;
 /** The window displayed by the OS to render the game in */
 public class NewWindow extends imgui.app.Window {
 
+    private static final org.slf4j.Logger LOG = application.log.Logs.get("render");
+
     private Configuration config;
 
     private World world;
@@ -115,7 +117,7 @@ public class NewWindow extends imgui.app.Window {
                     @Override
                     public void invoke(long win, double dx, double dy) {
                         world.setScale((int) dy, nWin, camera);
-                        DebugLogger.print(DebugType.RESIZE, "world scale : " + world.getScale());
+                        LOG.debug("Zoom : échelle {}", world.getScale());
                     }
                 });
 
@@ -124,6 +126,7 @@ public class NewWindow extends imgui.app.Window {
                 new GLFWWindowSizeCallback() {
                     @Override
                     public void invoke(final long window, final int width, final int height) {
+                        LOG.debug("Fenêtre redimensionnée : {} x {}", width, height);
                         camera.setProjection(width, height);
                         glViewport(0, 0, width, height);
                         config.setWidth(width);

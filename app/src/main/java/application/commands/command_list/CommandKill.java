@@ -12,16 +12,20 @@
  */
 package application.commands.command_list;
 
+import application.Launcher;
 import application.commands.Command;
 
 public class CommandKill extends Command {
 
-    public CommandKill() {
-        super("666");
+    private final Launcher launcher;
+
+    public CommandKill(Launcher launcher) {
+        super("quit", "quit", "quitte le jeu (ferme aussi la partie en cours)");
+        this.launcher = launcher;
     }
 
     @Override
     public void execute(String[] args) {
-        System.exit(0);
+        launcher.requestQuit();
     }
 }

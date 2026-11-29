@@ -12,61 +12,68 @@
  */
 package application.debug;
 
-import application.shell.Console;
-import io.NewWindow;
-import java.util.HashMap;
+import application.log.Logs;
+import org.slf4j.Logger;
+import org.slf4j.event.Level;
 
-public class DebugLogger {
-    private static Thread windowThread;
-    // map with debug type (as integer) and related boolean value
-    public static HashMap<Integer, Boolean> typeMap = new HashMap<Integer, Boolean>();
-    // copy of typeMap with string macro instead of boolean value
-    public static HashMap<Integer, String> typeMapDirectory = new HashMap<Integer, String>();
+/**
+ * Ancienne interface de debug, gardée pour le code qui l'appelle encore : chaque type renvoie
+ * maintenant vers un canal de logs (voir {@link Logs}).
+ *
+ * <p>Pour du nouveau code, écrire directement avec SLF4J : {@code Logs.get("zone").debug(...)}.
+ */
+public final class DebugLogger {
 
-    private static String previousDebugMessage = "";
+    /** dernier message de chaque type, pour ne pas répéter un message identique à chaque pas */
+    private static final String[] previous = new String[DebugType.MOUSE + 2];
 
-    public static synchronized void createGraphicEngine() {
-        // une seule fenêtre à la fois
-        if (windowThread != null && windowThread.isAlive()) {
+    private DebugLogger() {}
+
+    /** @return true si les messages de ce type s'affichent */
+    public static boolean enabled(int debugType) {
+        return logger(debugType).isEnabledForLevel(level(debugType));
+    }
+
+    /** Affiche le message si son canal le permet, sauf s'il répète le précédent du même type. */
+    public static void print(int debugType, String str) {
+        if (!enabled(debugType)) {
             return;
         }
-        windowThread = new Thread(() -> new NewWindow("Society"), "window");
-        windowThread.start();
-    }
-
-    public static void setTypeMap() {
-        typeMap.put(DebugType.ERROR, false);
-        typeMapDirectory.put(DebugType.ERROR, "ERROR");
-        typeMap.put(DebugType.ALL, false);
-        typeMapDirectory.put(DebugType.ALL, "ALL");
-        typeMap.put(DebugType.UI, false);
-        typeMapDirectory.put(DebugType.UI, "UI");
-        typeMap.put(DebugType.UIEXT, false);
-        typeMapDirectory.put(DebugType.UIEXT, "UIEXT");
-        typeMap.put(DebugType.SYS, false);
-        typeMapDirectory.put(DebugType.SYS, "SYS");
-        typeMap.put(DebugType.ENTITIES, false);
-        typeMapDirectory.put(DebugType.ENTITIES, "ENTITIES");
-        typeMap.put(DebugType.RESIZE, false);
-        typeMapDirectory.put(DebugType.RESIZE, "RESIZE");
-        typeMap.put(DebugType.ZONE, false);
-        typeMapDirectory.put(DebugType.ZONE, "ZONE");
-        typeMap.put(DebugType.MOUSE, false);
-        typeMapDirectory.put(DebugType.MOUSE, "ZONE");
-    }
-
-    // print debug message if debug type is enable
-    public static void print(int debugType, String str) {
-        if (!str.equals(previousDebugMessage)) {
-            if (typeMap.get(debugType)) {
-                System.out.println(str);
-                Console.layout();
-                previousDebugMessage = str;
-            } else if (typeMap.get(DebugType.ALL)) {
-                System.out.println(str);
-                Console.layout();
-                previousDebugMessage = str;
+        int slot = debugType + 1;
+        synchronized (previous) {
+            if (str.equals(previous[slot])) {
+                return;
             }
+            previous[slot] = str;
         }
+        logger(debugType).atLevel(level(debugType)).log(str);
+    }
+
+    private static Logger logger(int t) {
+        if (t == DebugType.UI) {
+            return Logs.get("ui");
+        } else if (t == DebugType.UIEXT || t == DebugType.MOUSE) {
+            return Logs.get("input");
+        } else if (t == DebugType.SYS) {
+            return Logs.get("perf");
+        } else if (t == DebugType.ENTITIES) {
+            return Logs.get("simulation");
+        } else if (t == DebugType.RESIZE) {
+            return Logs.get("render");
+        } else if (t == DebugType.ZONE) {
+            return Logs.get("zone");
+        }
+        return Logs.get("app");
+    }
+
+    /** ce qui revient à chaque pas descend en TRACE, le reste en DEBUG */
+    private static Level level(int t) {
+        if (t == DebugType.ERROR) {
+            return Level.ERROR;
+        }
+        if (t == DebugType.UIEXT || t == DebugType.ENTITIES || t == DebugType.RESIZE) {
+            return Level.TRACE;
+        }
+        return Level.DEBUG;
     }
 }

@@ -17,6 +17,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import simulation.Ball;
 import simulation.Faction;
 import simulation.zone.Cell;
@@ -32,6 +34,8 @@ import simulation.zone.ZoneType;
  * <p>Perception en O(n²) : suffisant pour quelques centaines de boules.
  */
 public final class Behaviors {
+
+    private static final Logger LOG = LoggerFactory.getLogger("society.behavior");
     private final Actions act;
 
     public Behaviors(Actions act) {
@@ -42,6 +46,7 @@ public final class Behaviors {
 
     public void think(Ball b) {
         Mind m = b.getMind();
+        BallState before = m.state;
         if (m.attackCooldown > 0) {
             m.attackCooldown--;
         }
@@ -62,6 +67,17 @@ public final class Behaviors {
                 break;
             default:
                 break;
+        }
+        if (m.state != before && LOG.isTraceEnabled()) {
+            LOG.trace(
+                    "#{} ({}) : {} -> {}{}",
+                    b.getId(),
+                    b.getFaction(),
+                    before,
+                    m.state,
+                    m.targetBall != null
+                            ? ", cible #" + m.targetBall.getId()
+                            : m.targetZoneId >= 0 ? ", zone " + m.targetZoneId : "");
         }
     }
 
@@ -608,6 +624,7 @@ public final class Behaviors {
     }
 
     private void convertToRed(Zone z) {
+        LOG.info("Zone {} prise par les rouges : elle devient une zone de génération rouge", z.id());
         z.setType(ZoneType.RED_GENERATION);
         for (ZoneOccupant o : new ArrayList<>(z.occupants())) {
             if (o instanceof Ball && ((Ball) o).getFaction() != Faction.RED) {

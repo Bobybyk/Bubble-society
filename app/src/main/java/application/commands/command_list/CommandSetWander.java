@@ -6,7 +6,7 @@ import application.debug.DebugType;
 public class CommandSetWander extends Command {
 
     public CommandSetWander() {
-        super("140");
+        super("wander", "wander <0|1>", "arrête (0) ou relance (1) les déplacements des boules");
     }
 
     @Override
@@ -16,7 +16,7 @@ public class CommandSetWander extends Command {
             try {
                 value = Integer.parseInt(args[1]);
                 if (DebugType.gc == null) {
-                    System.out.println("grapique engine doesn't run");
+                    System.out.println("Aucune partie en cours.");
                     return;
                 }
                 if (value == 0) {
@@ -31,6 +31,6 @@ public class CommandSetWander extends Command {
             } catch (NumberFormatException e) {
             }
         }
-        System.out.println("Command syntax error");
+        syntaxError();
     }
 }

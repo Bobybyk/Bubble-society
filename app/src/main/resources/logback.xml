@@ -1,0 +1,23 @@
+<!--
+  Affichage des logs du jeu. Les niveaux se règlent au lancement (options log, verbose et quiet :
+  voir l'aide du jeu) ou en cours de partie avec la commande « log » de la console.
+  Pour une configuration entièrement à soi : -Dlogback.configurationFile=mon-logback.xml
+-->
+<configuration>
+  <!-- pas de messages internes de Logback au démarrage -->
+  <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} %-5level %-10logger{0} %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <!-- canaux du jeu : society.app, society.zone, society.audio... -->
+  <logger name="society" level="INFO"/>
+
+  <!-- bibliothèques : seulement leurs avertissements -->
+  <root level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

@@ -67,6 +67,7 @@ jar {
 }
 
 run {
+	// la console de debug (--console) lit le terminal
 	standardInput = System.in
 }
 
@@ -161,6 +162,10 @@ dependencies {
 
 
     implementation "io.github.spair:imgui-java-app:${imguiVersion}"
+
+    // logs : SLF4J pour écrire, Logback pour afficher et filtrer par niveau
+    implementation "org.slf4j:slf4j-api:2.0.16"
+    implementation "ch.qos.logback:logback-classic:1.5.12"
 }
 
 // rend la musique d'une partie simulée dans un WAV : ./gradlew musicDemo --args="sortie.wav 180"

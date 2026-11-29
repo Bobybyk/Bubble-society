@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import simulation.behavior.Actions;
 import simulation.behavior.BehaviorConfig;
 import simulation.behavior.Behaviors;
@@ -34,6 +36,11 @@ import simulation.zone.ZoneManager;
  * réglages volatils {@link #setWandering} et {@link #setAutoSpawn}.
  */
 public final class Simulation {
+
+    private static final Logger LOG = LoggerFactory.getLogger("society.simulation");
+    private static final Logger HITS = LoggerFactory.getLogger("society.behavior");
+    /** bilan de la population en DEBUG toutes les 10 secondes de jeu */
+    private static final int SUMMARY_PERIOD = 10 * 60;
 
     public static final int TICKS_PER_SECOND = 60;
     public static final double TICK = 1.0 / TICKS_PER_SECOND;
@@ -102,6 +109,9 @@ public final class Simulation {
         int steps = 0;
         while (accumulator >= TICK) {
             if (steps == MAX_STEPS_PER_ADVANCE) {
+                LOG.warn(
+                        "Simulation en retard de {} ms : le temps de jeu ralentit",
+                        Math.round(accumulator * 1000));
                 accumulator = 0;
                 break;
             }
@@ -142,10 +152,24 @@ public final class Simulation {
             behaviors.perSecond();
             if (outcome == null) {
                 outcome = behaviors.checkEnd(tick);
+                if (outcome != null) {
+                    LOG.info("Fin de partie : {}", outcome);
+                }
             }
         }
         if (autoSpawn && tick % SPAWN_PERIOD == 0) {
             multiSpawn();
+        }
+        if (tick % SUMMARY_PERIOD == 0 && LOG.isDebugEnabled()) {
+            LOG.debug(
+                    "{} s : {} bleues, {} vertes, {} rouges, {} jaunes, {} zones, {} points",
+                    tick / TICKS_PER_SECOND,
+                    countAlive(Faction.BLUE),
+                    countAlive(Faction.GREEN),
+                    countAlive(Faction.RED),
+                    countAlive(Faction.YELLOW),
+                    zoneManager.zones().size(),
+                    Math.round(economy.points()));
         }
     }
 
@@ -155,6 +179,7 @@ public final class Simulation {
         Ball b = new Ball(nextId++, faction, hp, will, radius, x, y);
         balls.add(b);
         b.setZoneId(zoneAt(x, y));
+        LOG.debug("Apparition {}", b);
         for (SimulationListener l : listeners) {
             l.onSpawned(b);
         }
@@ -280,6 +305,7 @@ public final class Simulation {
         }
         b.kill();
         balls.remove(b);
+        LOG.debug("Mort {}", b);
         for (SimulationListener l : listeners) {
             l.onDied(b);
         }
@@ -299,6 +325,7 @@ public final class Simulation {
             return;
         }
         b.convertTo(to);
+        LOG.debug("Conversion {} -> {} : {}", from, to, b);
         behaviors.onRecolored(b);
         for (SimulationListener l : listeners) {
             l.onConverted(b, from);
@@ -415,6 +442,7 @@ public final class Simulation {
 
         @Override
         public void reportHit(Ball attacker, Ball target, int dealt) {
+            HITS.trace("#{} frappe #{} : -{} PV", attacker.getId(), target.getId(), dealt);
             for (SimulationListener l : listeners) {
                 l.onHit(attacker, target, dealt);
             }
@@ -422,6 +450,11 @@ public final class Simulation {
 
         @Override
         public void reportWallHit(Ball attacker, int tx, int ty, int dealt, boolean destroyed) {
+            if (destroyed) {
+                LOG.debug("Mur ({}, {}) abattu par #{}", tx, ty, attacker.getId());
+            } else {
+                HITS.trace("#{} frappe le mur ({}, {}) : -{} PV", attacker.getId(), tx, ty, dealt);
+            }
             for (SimulationListener l : listeners) {
                 l.onWallHit(attacker, tx, ty, dealt, destroyed);
             }

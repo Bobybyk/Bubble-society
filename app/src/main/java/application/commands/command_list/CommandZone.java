@@ -22,18 +22,18 @@ import simulation.zone.ZoneType;
 public class CommandZone extends Command {
 
     public CommandZone() {
-        super("160");
+        super("zone", "zone <id> <gen|regen|yellow>", "change le type d'une zone");
     }
 
     @Override
     public void execute(String[] args) {
         if (DebugType.gc == null) {
-            System.out.println("grapique engine doesn't run");
+            System.out.println("Aucune partie en cours.");
             return;
         }
         synchronized (DebugType.gc.getSimulation()) {
             if (args.length != 3) {
-                System.out.println("Command syntax error");
+                syntaxError();
                 return;
             }
             ZoneType type;
@@ -48,19 +48,19 @@ public class CommandZone extends Command {
                     type = ZoneType.YELLOW;
                     break;
                 default:
-                    System.out.println("Command syntax error");
+                    syntaxError();
                     return;
             }
             ZoneManager zones = DebugType.gc.getSimulation().getZoneManager();
             for (Zone z : zones.zones()) {
                 if (String.valueOf(z.id()).equals(args[1])) {
                     if (!zones.assignType(z, type)) {
-                        System.out.println("zone " + z.id() + " is held by red balls");
+                        System.out.println("La zone " + z.id() + " est tenue par les rouges.");
                     }
                     return;
                 }
             }
-            System.out.println("no zone " + args[1]);
+            System.out.println("Pas de zone " + args[1] + ".");
         }
     }
 }

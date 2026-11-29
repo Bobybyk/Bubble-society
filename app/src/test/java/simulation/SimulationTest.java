@@ -275,7 +275,9 @@ class SimulationTest {
                     if (line.startsWith("import ")) {
                         assertTrue(
                                 line.startsWith("import java.") || line.startsWith("import static java.")
-                                        || line.startsWith("import simulation."),
+                                        || line.startsWith("import simulation.")
+                                        // façade de logs, sans lien avec le rendu
+                                        || line.startsWith("import org.slf4j."),
                                 p + " : " + line);
                     }
                 }

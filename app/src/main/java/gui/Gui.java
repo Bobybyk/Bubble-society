@@ -20,6 +20,8 @@ import imgui.flag.ImGuiMouseButton;
 import imgui.flag.ImGuiWindowFlags;
 import io.NewWindow;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import render.Camera;
 import simulation.Faction;
 import simulation.Simulation;
@@ -39,6 +41,8 @@ import world.World;
  * le thread du moteur.
  */
 public class Gui {
+
+    private static final Logger LOG = LoggerFactory.getLogger("society.ui");
 
     /** Outils de construction, choisis dans le panneau ou au clavier (1 à 4). */
     public enum Tool {
@@ -79,6 +83,14 @@ public class Gui {
     private int[] inspected;
     private String lastMessage = "";
 
+    /** Affiche un message au joueur, et le note dans les logs quand il change. */
+    private void say(String message) {
+        if (!message.equals(lastMessage)) {
+            LOG.debug("Message au joueur : {}", message);
+        }
+        lastMessage = message;
+    }
+
     public Gui(NewWindow window, World world, Simulation simulation, Camera camera) {
         this.window = window;
         this.world = world;
@@ -91,6 +103,9 @@ public class Gui {
     }
 
     public void setTool(Tool tool) {
+        if (tool != this.tool) {
+            LOG.debug("Outil : {}", tool);
+        }
         this.tool = tool;
         this.dragStart = null;
     }
@@ -255,10 +270,10 @@ public class Gui {
         }
         if (eco.buyWall(x, y)) {
             if (report) {
-                lastMessage = "Mur construit en (" + x + ", " + y + ").";
+                say("Mur construit en (" + x + ", " + y + ").");
             }
         } else if (!eco.canAfford(Economy.WALL_COST)) {
-            lastMessage = "Pas assez de points pour un mur.";
+            say("Pas assez de points pour un mur.");
         }
     }
 
@@ -268,12 +283,12 @@ public class Gui {
     private void placeYellow(int x, int y) {
         Zone z = simulation.getZoneManager().zoneAt(x, y);
         if (z == null) {
-            lastMessage = "Cliquez à l'intérieur d'une zone pour y rattacher une jaune.";
+            say("Cliquez à l'intérieur d'une zone pour y rattacher une jaune.");
         } else if (simulation.getEconomy().spend(Economy.YELLOW_COST)) {
             simulation.spawnYellow(z, YELLOW_HP, x, y); // sort par le mur le plus proche du clic
-            lastMessage = String.format("Boule jaune posée (%.0f points).", Economy.YELLOW_COST);
+            say(String.format("Boule jaune posée (%.0f points).", Economy.YELLOW_COST));
         } else {
-            lastMessage = String.format("Pas assez de points (il en faut %.0f).", Economy.YELLOW_COST);
+            say(String.format("Pas assez de points (il en faut %.0f).", Economy.YELLOW_COST));
         }
     }
 
@@ -282,16 +297,16 @@ public class Gui {
         double cost = eco.rectangleCost(x0, y0, x1, y1);
         Zone z = eco.buildRectangleZone(x0, y0, x1, y1, newZoneType);
         if (z != null) {
-            lastMessage =
+            say(
                     String.format(
                             "Zone %s créée : %d places, %.0f points.",
-                            typeLabel(z.getType()).toLowerCase(), z.capacity(), cost);
+                            typeLabel(z.getType()).toLowerCase(), z.capacity(), cost));
         } else if (Math.abs(x1 - x0) < 2 || Math.abs(y1 - y0) < 2) {
-            lastMessage = "Zone trop petite : il faut au moins 3 x 3 tuiles de contour.";
+            say("Zone trop petite : il faut au moins 3 x 3 tuiles de contour.");
         } else if (!eco.canAfford(cost)) {
-            lastMessage = String.format("Pas assez de points (il en faut %.0f).", cost);
+            say(String.format("Pas assez de points (il en faut %.0f).", cost));
         } else {
-            lastMessage = "Le contour ne ferme pas de zone.";
+            say("Le contour ne ferme pas de zone.");
         }
     }
 
@@ -339,7 +354,7 @@ public class Gui {
                 for (long c : List.copyOf(zone.borderCells())) {
                     eco.sellWall(Cell.x(c), Cell.y(c));
                 }
-                lastMessage = "Zone démolie.";
+                say("Zone démolie.");
             }
         } else if (walls.isWall(x, y)) {
             ImGui.text(
@@ -357,7 +372,7 @@ public class Gui {
             }
             if (ImGui.menuItem("Tracer une zone à partir d'ici")) {
                 setTool(Tool.ZONE);
-                lastMessage = "Glisse jusqu'au coin opposé de la zone.";
+                say("Glisse jusqu'au coin opposé de la zone.");
             }
         } else {
             ImGui.textDisabled("Hors de la carte");

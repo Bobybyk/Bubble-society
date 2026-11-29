@@ -1,0 +1,13 @@
+<!-- tests : seulement les avertissements et les erreurs, pour garder une sortie lisible -->
+<configuration>
+  <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%-5level %-10logger{0} %msg%n</pattern>
+    </encoder>
+  </appender>
+  <logger name="society" level="WARN"/>
+  <root level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

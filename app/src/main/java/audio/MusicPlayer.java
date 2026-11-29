@@ -16,14 +16,15 @@ import static org.lwjgl.openal.AL10.alSourceQueueBuffers;
 import static org.lwjgl.openal.AL10.alSourceStop;
 import static org.lwjgl.openal.AL10.alSourceUnqueueBuffers;
 import static org.lwjgl.openal.AL10.alSourcef;
+import static org.lwjgl.openal.ALC10.ALC_DEVICE_SPECIFIER;
 import static org.lwjgl.openal.ALC10.alcCloseDevice;
 import static org.lwjgl.openal.ALC10.alcCreateContext;
 import static org.lwjgl.openal.ALC10.alcDestroyContext;
+import static org.lwjgl.openal.ALC10.alcGetString;
 import static org.lwjgl.openal.ALC10.alcMakeContextCurrent;
 import static org.lwjgl.openal.ALC10.alcOpenDevice;
 
-import application.debug.DebugLogger;
-import application.debug.DebugType;
+import application.log.Logs;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
@@ -31,6 +32,7 @@ import org.lwjgl.openal.AL;
 import org.lwjgl.openal.ALC;
 import org.lwjgl.openal.ALCCapabilities;
 import org.lwjgl.system.MemoryUtil;
+import org.slf4j.Logger;
 
 /**
  * Joue la musique en continu par OpenAL : une source, quatre tampons de 1024 échantillons qui
@@ -39,11 +41,15 @@ import org.lwjgl.system.MemoryUtil;
  */
 public final class MusicPlayer extends Thread {
 
+    private static final Logger LOG = Logs.get("audio");
+
     private static final int BUFFERS = 4;
     private static final int FRAMES = 1024;
 
     private final MusicEngine engine;
     private volatile boolean running = true;
+    /** nombre de fois où la lecture s'est interrompue faute de tampon prêt */
+    private int underruns;
 
     public MusicPlayer(MusicEngine engine) {
         this.engine = engine;
@@ -68,16 +74,23 @@ public final class MusicPlayer extends Thread {
             play();
         } catch (Throwable t) {
             // natives OpenAL absentes ou périphérique refusé : le jeu continue sans musique
-            DebugLogger.print(DebugType.SYS, "audio : musique coupée (" + t + ")");
+            LOG.warn("Musique coupée : OpenAL indisponible ({})", t.toString());
+            LOG.debug("Détail de l'erreur OpenAL", t);
         }
     }
 
     private void play() {
         long device = alcOpenDevice((ByteBuffer) null);
         if (device == 0) {
-            DebugLogger.print(DebugType.SYS, "audio : aucun périphérique, musique coupée");
+            LOG.warn("Musique coupée : aucun périphérique audio");
             return;
         }
+        LOG.info(
+                "Musique : sortie sur {} ({} Hz, {} tampons de {} trames)",
+                alcGetString(device, ALC_DEVICE_SPECIFIER),
+                MusicEngine.SAMPLE_RATE,
+                BUFFERS,
+                FRAMES);
         long context = alcCreateContext(device, (IntBuffer) null);
         alcMakeContextCurrent(context);
         ALCCapabilities alcCaps = ALC.createCapabilities(device);
@@ -106,6 +119,8 @@ public final class MusicPlayer extends Thread {
                 }
                 if (alGetSourcei(source, AL_SOURCE_STATE) != AL_PLAYING) {
                     // le thread a pris du retard : on relance la lecture
+                    underruns++;
+                    LOG.debug("Musique : tampons vides, lecture relancée ({} fois)", underruns);
                     alSourcePlay(source);
                 }
                 try {
@@ -115,6 +130,7 @@ public final class MusicPlayer extends Thread {
                 }
             }
         } finally {
+            LOG.debug("Musique arrêtée ({} relances de lecture)", underruns);
             alSourceStop(source);
             alDeleteSources(source);
             alDeleteBuffers(buffers);

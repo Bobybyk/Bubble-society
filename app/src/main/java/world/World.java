@@ -154,13 +154,17 @@ public class World implements SimulationListener {
                 }
             }
             simulation.getZoneManager().refresh();
-            for (simulation.zone.Zone zone : simulation.getZoneManager().zones()) {
-                DebugLogger.print(
-                        DebugType.ZONE,
-                        "new Zone Created : " + zone.size() + " tiles, capacity " + zone.capacity());
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
+            org.slf4j.LoggerFactory.getLogger("society.simulation")
+                    .info(
+                            "Niveau {} chargé : {} x {} tuiles, {} boules, {} zones",
+                            world,
+                            width,
+                            height,
+                            simulation.getBalls().size(),
+                            simulation.getZoneManager().zones().size());
+        } catch (IOException | IllegalArgumentException e) {
+            // IllegalArgumentException : image absente (ImageIO.read(null))
+            throw new IllegalStateException("Impossible de charger le niveau " + world, e);
         }
     }
 
@@ -173,7 +177,6 @@ public class World implements SimulationListener {
 
     @Override
     public void onConverted(Ball ball, Faction from) {
-        DebugLogger.print(DebugType.ENTITIES, "CONVERSION " + ball);
         Entity old = views.get(ball);
         Entity converted = createView(ball);
         converted.markConverted(ball.getFaction());
@@ -181,11 +184,6 @@ public class World implements SimulationListener {
             entity = converted;
         }
         views.put(ball, converted);
-    }
-
-    @Override
-    public void onDied(Ball ball) {
-        DebugLogger.print(DebugType.ENTITIES, "DEATH " + ball);
     }
 
     private Entity createView(Ball ball) {

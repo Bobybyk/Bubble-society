@@ -12,17 +12,23 @@
  */
 package application.commands.command_list;
 
+import application.Launcher;
 import application.commands.Command;
-import application.debug.DebugLogger;
 
-public class CommandCreateGraphicEngine extends Command {
+/** Lance une partie quand aucune n'est ouverte (console seule, ou après avoir fermé la fenêtre). */
+public class CommandRun extends Command {
 
-    public CommandCreateGraphicEngine() {
-        super("120");
+    private final Launcher launcher;
+
+    public CommandRun(Launcher launcher) {
+        super("run", "run", "lance une partie si aucune n'est ouverte");
+        this.launcher = launcher;
     }
 
     @Override
     public void execute(String[] args) {
-        DebugLogger.createGraphicEngine();
+        if (!launcher.requestRun()) {
+            System.out.println("Une partie est déjà ouverte.");
+        }
     }
 }

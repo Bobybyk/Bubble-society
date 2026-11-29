@@ -14,6 +14,8 @@ package simulation.economy;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import simulation.zone.BallColor;
 import simulation.zone.Zone;
 import simulation.zone.ZoneManager;
@@ -36,6 +38,8 @@ import simulation.zone.ZoneType;
  * coûte {@code hp / 4}.
  */
 public class Economy {
+
+    private static final Logger LOG = LoggerFactory.getLogger("society.economy");
 
     /** HYPOTHÈSE : points de départ, de quoi fermer une ou deux petites zones. */
     public static final double STARTING_POINTS = 200;
@@ -88,9 +92,11 @@ public class Economy {
     /** Débite des points s'il y en a assez. @return false si refusé. */
     public boolean spend(double cost) {
         if (cost < 0 || !canAfford(cost)) {
+            LOG.debug("Dépense de {} refusée : {} points", fmt(cost), fmt(points));
             return false;
         }
         points -= cost;
+        LOG.debug("Dépense de {} points, reste {}", fmt(cost), fmt(points));
         return true;
     }
 
@@ -101,6 +107,7 @@ public class Economy {
         }
         zones.walls().place(x, y);
         points -= WALL_COST;
+        LOG.debug("Mur posé en ({}, {}), reste {} points", x, y, fmt(points));
         zones.refresh();
         return true;
     }
@@ -119,12 +126,18 @@ public class Economy {
             }
         }
         if (!canAfford(WALL_COST * todo.size())) {
+            LOG.debug(
+                    "{} murs refusés : il faut {} points, il y en a {}",
+                    todo.size(),
+                    fmt(WALL_COST * todo.size()),
+                    fmt(points));
             return 0;
         }
         for (int[] c : todo) {
             zones.walls().place(c[0], c[1]);
         }
         points -= WALL_COST * todo.size();
+        LOG.debug("{} murs posés, reste {} points", todo.size(), fmt(points));
         zones.refresh();
         return todo.size();
     }
@@ -135,6 +148,7 @@ public class Economy {
             return false;
         }
         points += WALL_REFUND;
+        LOG.debug("Mur ({}, {}) retiré, +{} points", x, y, fmt(WALL_REFUND));
         zones.refresh();
         return true;
     }
@@ -190,6 +204,11 @@ public class Economy {
         }
         buyWalls(rectangleOutline(x0, y0, x1, y1));
         Zone z = zones.zoneAt(Math.min(x0, x1) + 1, Math.min(y0, y1) + 1);
+        if (z == null) {
+            LOG.warn("Contour ({}, {}) - ({}, {}) construit mais aucune zone fermée", x0, y0, x1, y1);
+        } else {
+            LOG.info("Zone {} construite : {} places, type {}", z.id(), z.capacity(), type);
+        }
         if (z != null && type != null) {
             zones.assignType(z, type);
         }
@@ -238,6 +257,14 @@ public class Economy {
                 expense += generated / 2.0;
             }
             if (points + income - expense < 0) {
+                if (LOG.isDebugEnabled()) {
+                    LOG.debug(
+                            "Zone {} ({}) non payée : coût {} pour {} points, pas de soin",
+                            z.id(),
+                            z.getType(),
+                            fmt(expense - income),
+                            fmt(points));
+                }
                 continue;
             }
             points += income - expense;
@@ -247,6 +274,13 @@ public class Economy {
                 b.heal(HEAL_PER_PERIOD);
             }
         }
+        if (LOG.isTraceEnabled()) {
+            LOG.trace("Période : +{} / -{}, {} points", fmt(lastIncome), fmt(lastExpense), fmt(points));
+        }
+    }
+
+    private static String fmt(double v) {
+        return String.format(java.util.Locale.ROOT, "%.1f", v);
     }
 
     private static int rank(ZoneType t) {
