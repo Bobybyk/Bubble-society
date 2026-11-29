@@ -163,6 +163,8 @@ public final class LaunchOptions {
                 "      --volume <0..1>     volume de la musique (0.8 par défaut)",
                 "      --perf              mesure le temps passé par image",
                 "",
+                "Avec Gradle : ./gradlew run --args=\"-v --no-music\" ; ./gradlew console pour la console.",
+                "",
                 "Propriétés équivalentes, pour -D ou JAVA_OPTS : society.log=<canal=niv,...>,",
                 "society.log.file, society.music, society.volume, society.perf.",
                 "");

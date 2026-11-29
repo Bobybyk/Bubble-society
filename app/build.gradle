@@ -71,6 +71,20 @@ run {
 	standardInput = System.in
 }
 
+// jeu + console de debug : ./gradlew console (d'autres options : --args="-v --no-music").
+// « ./gradlew run --console » ne marche pas : Gradle prend --console pour sa propre option.
+tasks.register('console', JavaExec) {
+	group = 'application'
+	description = 'Lance le jeu avec la console de debug dans le terminal.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = application.mainClass
+	standardInput = System.in
+	// ajouté devant les options de --args, qui sinon remplaceraient celle-ci
+	doFirst {
+		args = ['--console'] + (args ?: [])
+	}
+}
+
 tasks.named('test') {
     // Use JUnit Platform for unit tests.
     useJUnitPlatform()

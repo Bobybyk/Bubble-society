@@ -8,9 +8,13 @@ Simulation d'une mini société de boules qui ont chacune leurs besoins. Le joue
 ```sh
 ./gradlew run                                   # ouvre la fenêtre directement
 ./gradlew run --args="--help"                   # liste des options
-./gradlew run --args="--console"                # avec la console de debug dans le terminal
+./gradlew console                               # avec la console de debug dans le terminal
 ./gradlew run --args="--log zone=debug,economy=trace --no-music"
 ```
+
+Avec Gradle, les options du jeu passent par `--args`. `./gradlew run --console` ne marche pas,
+car Gradle prend `--console` pour sa propre option d'affichage : utiliser `./gradlew console` ou
+`./gradlew run --args="--console"`.
 
 Ou, sans passer par Gradle à chaque fois :
 
